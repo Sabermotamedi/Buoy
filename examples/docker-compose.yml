@@ -12,8 +12,7 @@ services:
     image: sabermm/buoy:latest
     container_name: buoy
     restart: unless-stopped
-    # environment:
-    #   Discovery__Enabled: "true"        # also check sites found in nginx/Caddy configs and Docker labels
+    # Sites in nginx/Caddy configs and Docker labels are found automatically (Discovery__Enabled: "false" to stop).
     env_file:
       - path: .env          # EmailSender__UserName=... / EmailSender__Password=...
         required: false

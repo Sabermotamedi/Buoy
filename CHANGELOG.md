@@ -4,8 +4,9 @@
 
 - Auto-discovery of URLs: nginx `server_name`, Caddyfile sites, Traefik router rules, nginx-proxy
   `VIRTUAL_HOST` / `LETSENCRYPT_HOST` and caddy-docker-proxy labels, with the container behind each site
-- `buoy discover` command; `Discovery.Enabled` checks discovered sites automatically (new sites picked up
-  on every run)
+- Auto-discovery is on by default (`Discovery.Enabled`): discovered sites are checked automatically, new
+  runs at start, every morning (`Discovery.Time`, default 06:00) and on demand with `buoy discover` or
+  `d` in the UI; new sites are checked from the next run
 - Ignore sites in two ways: `HealthCheck.Ignore` patterns (URL, host or container name) and the `i` key in
   the UI (Domains: one site, Containers: all sites of a container), saved in `data/ignored.json`
 - UI: manual check (`r`) and Config tab include discovered sites

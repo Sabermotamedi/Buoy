@@ -195,14 +195,16 @@ Found 3 URL(s):
 
 It also prints a ready-to-paste `"Domains": [...]` block, if you prefer a fixed list.
 
-**Step 2 — check them automatically:**
+**Step 2 — nothing to do:** auto-discovery is **on by default** (turn it off with `Discovery__Enabled=false`).
 
-```
-Discovery__Enabled=true
-```
+Discovery runs:
 
-Buoy now runs discovery before every check: a new site is picked up on its own, and a removed one stops being
-checked. Your own `HealthCheck.Domains` always win: if you configured `https://api.example.com/health`, the
+- when Buoy starts,
+- **every morning** at `Discovery.Time` (default `06:00`, in `App.TimeZone`),
+- **any time you want**: `docker exec buoy buoy discover`, or press `d` in the UI (Domains tab).
+
+New sites are checked from the next check run, without a restart. Sites whose container was removed are
+dropped; sites whose container only **stopped** stay checked, so you still get the DOWN alert. Your own `HealthCheck.Domains` always win: if you configured `https://api.example.com/health`, the
 discovered `https://api.example.com` is not added.
 
 Skipped on purpose: wildcards (`*.example.com`), regex names, `_`, `localhost`, IP addresses, and local names
@@ -343,6 +345,7 @@ Now just type `buoy`.
 | `1`–`6`, `Tab`, `←` `→` | switch tab |
 | `↑` `↓` | Domains / Containers tab: select a row |
 | `i` | Domains: ignore / un-ignore the site · Containers: ignore / un-ignore all sites of the container |
+| `d` | Domains tab: discover sites now |
 | `r` | Domains tab: check all URLs now (result is not saved, no email). `Esc` to go back |
 | `h` | History tab: range 1 h / 6 h / 24 h |
 | `e` | Email tab: edit the test recipients |
@@ -431,7 +434,8 @@ services:
 | `Monitoring.HostProcPath` | `/host/proc` in Docker | Where the host `/proc` is mounted |
 | `Monitoring.HostRootPath` | `/host/root` in Docker | Where the host `/` is mounted (disk usage) |
 | `Monitoring.DockerEndpoint` | `unix:///var/run/docker.sock` | Docker API |
-| `Discovery.Enabled` | `false` | Also check URLs found automatically ([section 5](#find-websites-automatically-auto-discovery)) |
+| `Discovery.Enabled` | `true` | Also check URLs found automatically ([section 5](#find-websites-automatically-auto-discovery)) |
+| `Discovery.Time` | `06:00` | Daily discovery time, `HH:MM` in `App.TimeZone` |
 | `Discovery.Docker` / `Nginx` / `Caddy` | `true` | Sources to read |
 | `Discovery.NginxPaths[]` | `/etc/nginx` | Host paths of nginx configs (folder or file) |
 | `Discovery.CaddyPaths[]` | `/etc/caddy/Caddyfile` | Host paths of Caddyfiles |
@@ -443,6 +447,7 @@ services:
 | File | Content |
 |---|---|
 | `/data/report.json` | last result of every URL and the list of past alerts |
+| `/data/discovered.json` | last discovery result (sites found) |
 | `/data/ignored.json` | sites and containers ignored in the UI |
 | `/data/metrics.json` | server and container samples for the History tab |
 

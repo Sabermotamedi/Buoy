@@ -38,6 +38,7 @@ pub enum Msg {
     Containers(Result<Vec<ContainerUsage>, String>),
     Manual(usize, CheckResult),
     EmailDone(Result<(), String>),
+    Discovered(Result<String, String>),
 }
 
 pub struct App {
@@ -71,6 +72,9 @@ pub struct App {
     pub container_sel: usize,
     /// Short message in the footer (e.g. "Ignored …"), shown for a few seconds.
     pub notice: Option<(String, Instant)>,
+    pub discovered_store: crate::discovery::DiscoveredStore,
+    pub discovered: crate::discovery::Discovered,
+    pub discovering: bool,
 
     pub email_input: String,
     pub email_editing: bool,
@@ -88,6 +92,9 @@ impl App {
         let report = report_store.load();
         let ignore_store = IgnoreStore::new(&settings.health_check.ignore_path);
         let ignore_list = ignore_store.load();
+        let discovered_store =
+            crate::discovery::DiscoveredStore::new(&settings.discovery.discovered_path);
+        let discovered = discovered_store.load();
         let history = metrics_store.load();
 
         // Seed the live trends with recent history so sparklines are not empty at start.
@@ -123,6 +130,9 @@ impl App {
             domain_sel: 0,
             container_sel: 0,
             notice: None,
+            discovered_store,
+            discovered,
+            discovering: false,
             email_input,
             email_editing: false,
             email_sample: false,
@@ -183,6 +193,14 @@ impl App {
                     *slot = Some(r);
                 }
             }
+            Msg::Discovered(r) => {
+                self.discovering = false;
+                self.discovered = self.discovered_store.load();
+                self.say(match r {
+                    Ok(t) => format!("Discovery: {t} - checked from the next run"),
+                    Err(e) => format!("Discovery failed: {e}"),
+                });
+            }
             Msg::EmailDone(r) => {
                 self.email_sending = false;
                 self.email_status = Some(r.map(|_| "Test email sent successfully.".to_string()));
@@ -196,6 +214,7 @@ impl App {
             self.report = self.report_store.load();
             self.history = self.metrics_store.load();
             self.ignore_list = self.ignore_store.load();
+            self.discovered = self.discovered_store.load();
             self.last_disk_reload = Instant::now();
         }
     }
@@ -238,6 +257,7 @@ impl App {
                 self.domain_sel = step(self.domain_sel, -1, self.domain_rows().len())
             }
             (0, KeyCode::Char('i' | ' ')) if self.manual.is_none() => self.toggle_domain(),
+            (0, KeyCode::Char('d')) => self.run_discovery(),
             (2, KeyCode::Down | KeyCode::Char('j')) => {
                 self.container_sel = step(self.container_sel, 1, self.sorted_containers().len())
             }
@@ -285,7 +305,11 @@ impl App {
     /// Configured domains plus discovered ones the monitor has checked (they are in the report).
     /// Configured sites plus discovered and ignored ones the monitor reported.
     pub fn all_targets(&self) -> Vec<DomainTarget> {
-        let mut out = self.settings.health_check.domains.clone();
+        let mut out = if self.settings.discovery.enabled {
+            crate::discovery::merge(&self.settings.health_check.domains, &self.discovered.sites)
+        } else {
+            self.settings.health_check.domains.clone()
+        };
         let more = self
             .report
             .domains
@@ -350,6 +374,27 @@ impl App {
         } else {
             None
         }
+    }
+
+    fn run_discovery(&mut self) {
+        if self.discovering {
+            return;
+        }
+        if !self.settings.discovery.enabled {
+            self.say("Auto-discovery is off (Discovery.Enabled=false)".into());
+            return;
+        }
+        self.discovering = true;
+        self.say("Discovering sites…".into());
+        let settings = self.settings.clone();
+        let tx = self.tx.clone();
+        tokio::spawn(async move {
+            let r = crate::discovery::run_and_save(&settings)
+                .await
+                .map(|s| s.text())
+                .map_err(|e| format!("{e:#}"));
+            let _ = tx.send(Msg::Discovered(r));
+        });
     }
 
     fn say(&mut self, text: String) {

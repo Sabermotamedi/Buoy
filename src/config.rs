@@ -163,17 +163,24 @@ pub struct DiscoveryOptions {
     pub caddy: bool,
     pub nginx_paths: Vec<String>,
     pub caddy_paths: Vec<String>,
+    /// Daily discovery time, `HH:MM` in `App.TimeZone`. Also runs at start, and on demand
+    /// (`buoy discover`, `d` in the UI).
+    pub time: String,
+    /// Last result (default `<DataDir>/discovered.json`).
+    pub discovered_path: String,
 }
 
 impl Default for DiscoveryOptions {
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: true,
             docker: true,
             nginx: true,
             caddy: true,
             nginx_paths: vec!["/etc/nginx".into()],
             caddy_paths: vec!["/etc/caddy/Caddyfile".into()],
+            time: "06:00".into(),
+            discovered_path: String::new(),
         }
     }
 }
@@ -236,6 +243,12 @@ pub fn load() -> Result<Settings> {
 
     // Data files default to the data directory.
     let data_dir = Path::new(&settings.app.data_dir);
+    if settings.discovery.discovered_path.trim().is_empty() {
+        settings.discovery.discovered_path = data_dir
+            .join("discovered.json")
+            .to_string_lossy()
+            .into_owned();
+    }
     if settings.health_check.ignore_path.trim().is_empty() {
         settings.health_check.ignore_path =
             data_dir.join("ignored.json").to_string_lossy().into_owned();
@@ -283,6 +296,12 @@ pub fn validate(s: &Settings) -> Result<()> {
     }
     if s.health_check.timeout_seconds == 0 {
         errors.push("HealthCheck.TimeoutSeconds must be > 0".into());
+    }
+    if crate::discovery::parse_time(&s.discovery.time).is_none() {
+        errors.push(format!(
+            "Discovery.Time '{}' must be HH:MM (24 h), e.g. 06:00",
+            s.discovery.time
+        ));
     }
     if s.monitoring.sample_seconds == 0 {
         errors.push("Monitoring.SampleSeconds must be > 0".into());

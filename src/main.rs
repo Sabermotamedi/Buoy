@@ -103,15 +103,15 @@ fn main() -> Result<()> {
 
 /// Monitor + sampler until SIGTERM / Ctrl-C.
 async fn serve(settings: config::Settings) -> Result<()> {
-    let has_domains = !settings.health_check.domains.is_empty() || settings.discovery.enabled;
+    let has_domains = !settings.health_check.domains.is_empty() || discovery::has_source(&settings);
     let has_host = settings.monitoring.enabled
         && std::path::Path::new(&settings.monitoring.host_proc_path)
             .join("stat")
             .exists();
     if !has_domains && !has_host {
         anyhow::bail!(
-            "nothing to do: no domains configured (HealthCheck.Domains) and server monitoring is unavailable \
-             ({}/stat not found)",
+            "nothing to do: no domains configured (HealthCheck.Domains), nothing to auto-discover (no Docker socket \
+             or nginx/Caddy config mounted) and server monitoring is unavailable ({}/stat not found)",
             settings.monitoring.host_proc_path
         );
     }
@@ -120,7 +120,7 @@ async fn serve(settings: config::Settings) -> Result<()> {
         settings.app.name,
         env!("CARGO_PKG_VERSION"),
         settings.health_check.domains.len(),
-        if settings.discovery.enabled {
+        if discovery::has_source(&settings) {
             " + auto-discovery"
         } else {
             ""
@@ -151,7 +151,20 @@ async fn serve(settings: config::Settings) -> Result<()> {
 
 /// `buoy discover`: show what auto-discovery finds and how to use it.
 async fn discover(settings: config::Settings) -> Result<()> {
-    let d = discovery::discover(&settings).await;
+    // With discovery on, the result is saved: the running monitor uses it from its next check run.
+    let (d, saved) = if settings.discovery.enabled {
+        let sum = discovery::run_and_save(&settings).await?;
+        let text = sum.text();
+        (
+            discovery::Discovery {
+                found: sum.found,
+                notes: sum.notes,
+            },
+            Some(text),
+        )
+    } else {
+        (discovery::discover(&settings).await, None)
+    };
     let ignore_list = ignore::IgnoreStore::new(&settings.health_check.ignore_path).load();
     for n in &d.notes {
         println!("  · {n}");
@@ -211,11 +224,21 @@ async fn discover(settings: config::Settings) -> Result<()> {
         .iter()
         .filter(|f| discovery::host_of(&f.url).is_some_and(|h| !configured.contains(&h)))
         .collect();
-    println!("\nCheck them automatically (new sites are picked up on every run):");
-    println!(
-        "  Discovery__Enabled=true          (skip some with HealthCheck__Ignore__0=*.staging.example.com, or press i in the UI)"
-    );
-    if !new.is_empty() {
+    if let Some(text) = &saved {
+        println!("\nSaved ({text}). Buoy checks them from its next run.");
+        println!(
+            "Discovery also runs every day at {} ({}) and with d in the UI.",
+            settings.discovery.time, settings.app.time_zone
+        );
+        println!(
+            "Skip some with HealthCheck__Ignore__0=*.staging.example.com, or press i in the UI."
+        );
+    } else {
+        println!(
+            "\nAuto-discovery is off. Turn it on to check these automatically: Discovery__Enabled=true"
+        );
+    }
+    if !new.is_empty() && saved.is_none() {
         println!("\nOr add them to HealthCheck.Domains in buoy.json:");
         let items: Vec<String> = new
             .iter()

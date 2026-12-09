@@ -11,7 +11,7 @@ use std::time::Duration;
 
 pub async fn run(settings: Settings) -> anyhow::Result<()> {
     let opt = &settings.health_check;
-    let discovery_on = settings.discovery.enabled;
+    let discovery_on = crate::discovery::has_source(&settings);
     if opt.domains.is_empty() && !discovery_on {
         tracing::info!("No domains configured; domain checks are off");
         std::future::pending::<()>().await;
@@ -30,39 +30,43 @@ pub async fn run(settings: Settings) -> anyhow::Result<()> {
     );
 
     let mut report = store.load();
-    let mut discovered: Option<Vec<String>> = None;
+    let discovered_store =
+        crate::discovery::DiscoveredStore::new(&settings.discovery.discovered_path);
+    // Discovery runs at start, then daily at Discovery.Time; `buoy discover` / the UI can run it any time
+    // (they write the same file, which is read before every check run).
+    let mut next_discovery = Utc::now();
+    let mut first_discovery = true;
     let ignore_store = crate::ignore::IgnoreStore::new(&opt.ignore_path);
     let mut ignored_before: Option<Vec<String>> = None;
 
     loop {
         let domains = if discovery_on {
-            let d = crate::discovery::discover(&settings).await;
-            let urls: Vec<String> = d.found.iter().map(|f| f.url.clone()).collect();
-            match &discovered {
-                None => {
-                    for n in &d.notes {
-                        tracing::info!("Discovery: {n}");
+            if Utc::now() >= next_discovery {
+                match crate::discovery::run_and_save(&settings).await {
+                    Ok(sum) => {
+                        if first_discovery {
+                            for n in &sum.notes {
+                                tracing::info!("Discovery: {n}");
+                            }
+                        }
+                        tracing::info!("Discovery: {}", sum.text());
                     }
-                    tracing::info!(
-                        "Discovery: {} URL(s) found{}{}",
-                        urls.len(),
-                        if urls.is_empty() { "" } else { ": " },
-                        urls.join(", ")
-                    );
+                    Err(e) => tracing::error!("Discovery failed: {e:#}"),
                 }
-                Some(prev) => {
-                    let added: Vec<_> = urls.iter().filter(|u| !prev.contains(u)).collect();
-                    let gone: Vec<_> = prev.iter().filter(|u| !urls.contains(u)).collect();
-                    if !added.is_empty() {
-                        tracing::info!("Discovery: new {added:?}");
-                    }
-                    if !gone.is_empty() {
-                        tracing::info!("Discovery: gone {gone:?}");
-                    }
-                }
+                first_discovery = false;
+                next_discovery = crate::discovery::next_run(
+                    &settings.discovery.time,
+                    crate::config::time_zone(),
+                    Utc::now(),
+                );
+                tracing::info!(
+                    "Next discovery: {}",
+                    next_discovery
+                        .with_timezone(&crate::config::time_zone())
+                        .format("%Y-%m-%d %H:%M %Z")
+                );
             }
-            discovered = Some(urls);
-            crate::discovery::merge(&opt.domains, &d.found)
+            crate::discovery::merge(&opt.domains, &discovered_store.load().sites)
         } else {
             opt.domains.clone()
         };

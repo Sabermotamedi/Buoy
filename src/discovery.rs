@@ -14,11 +14,14 @@
 use crate::config::{DomainTarget, Settings};
 use bollard::Docker;
 use bollard::query_parameters::ListContainersOptionsBuilder;
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
 pub struct Found {
     pub url: String,
     pub container: String,
@@ -128,6 +131,142 @@ pub async fn discover(s: &Settings) -> Discovery {
 
     d.found = finalize(raw);
     d
+}
+
+/// Last discovery result, `data/discovered.json`. Written by the daily run, `buoy discover` and the
+/// UI (`d`); read by the monitor before every check run.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct Discovered {
+    pub last_run_utc: Option<DateTime<Utc>>,
+    pub sites: Vec<Found>,
+}
+
+pub struct DiscoveredStore {
+    pub path: PathBuf,
+}
+
+impl DiscoveredStore {
+    pub fn new(path: &str) -> Self {
+        Self {
+            path: crate::report::absolute(path),
+        }
+    }
+
+    pub fn load(&self) -> Discovered {
+        std::fs::read_to_string(&self.path)
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self, d: &Discovered) -> anyhow::Result<()> {
+        crate::report::write_atomic(&self.path, &serde_json::to_string_pretty(d)?)
+    }
+}
+
+/// What a discovery run changed.
+#[derive(Debug, Default)]
+pub struct RunSummary {
+    pub found: Vec<Found>,
+    pub added: Vec<String>,
+    pub gone: Vec<String>,
+    pub notes: Vec<String>,
+}
+
+impl RunSummary {
+    pub fn text(&self) -> String {
+        let mut t = format!("{} site(s) found", self.found.len());
+        if !self.added.is_empty() {
+            t += &format!(", new: {}", self.added.join(", "));
+        }
+        if !self.gone.is_empty() {
+            t += &format!(", gone: {}", self.gone.join(", "));
+        }
+        if self.added.is_empty() && self.gone.is_empty() {
+            t += ", no changes";
+        }
+        t
+    }
+}
+
+/// Runs discovery and saves the result for the monitor; returns what changed.
+pub async fn run_and_save(s: &Settings) -> anyhow::Result<RunSummary> {
+    let store = DiscoveredStore::new(&s.discovery.discovered_path);
+    let before = store.load();
+    let d = discover(s).await;
+    let had = |u: &str| before.sites.iter().any(|f| f.url == u);
+    let has = |u: &str| d.found.iter().any(|f| f.url == u);
+    let summary = RunSummary {
+        added: d
+            .found
+            .iter()
+            .filter(|f| !had(&f.url))
+            .map(|f| f.url.clone())
+            .collect(),
+        gone: before
+            .sites
+            .iter()
+            .filter(|f| !has(&f.url))
+            .map(|f| f.url.clone())
+            .collect(),
+        notes: d.notes,
+        found: d.found,
+    };
+    store.save(&Discovered {
+        last_run_utc: Some(Utc::now()),
+        sites: summary.found.clone(),
+    })?;
+    Ok(summary)
+}
+
+/// `HH:MM` (24 h).
+pub fn parse_time(t: &str) -> Option<(u32, u32)> {
+    let (h, m) = t.trim().split_once(':')?;
+    let (h, m) = (h.parse().ok()?, m.parse().ok()?);
+    (h < 24 && m < 60).then_some((h, m))
+}
+
+/// Next daily run at `time` (in the app time zone) after `now`.
+pub fn next_run(time: &str, tz: chrono_tz::Tz, now: DateTime<Utc>) -> DateTime<Utc> {
+    use chrono::{Duration, TimeZone};
+    let (h, m) = parse_time(time).unwrap_or((6, 0));
+    let local = now.with_timezone(&tz).date_naive();
+    for day in 0..3 {
+        let date = local + Duration::days(day);
+        if let Some(t) = date
+            .and_hms_opt(h, m, 0)
+            .and_then(|n| tz.from_local_datetime(&n).earliest())
+        {
+            let t = t.with_timezone(&Utc);
+            if t > now {
+                return t;
+            }
+        }
+    }
+    now + Duration::days(1)
+}
+
+/// True when discovery is on and at least one source can be read (Docker socket or a config path).
+pub fn has_source(s: &Settings) -> bool {
+    let opt = &s.discovery;
+    if !opt.enabled {
+        return false;
+    }
+    let root = PathBuf::from(&s.monitoring.host_root_path);
+    let socket = s
+        .monitoring
+        .docker_endpoint
+        .strip_prefix("unix://")
+        .unwrap_or(&s.monitoring.docker_endpoint);
+    let any = |on: bool, paths: &[String]| {
+        on && paths
+            .iter()
+            .any(|p| host_path(&root, Path::new(p)).exists())
+    };
+    (opt.docker && Path::new(socket).exists())
+        || any(opt.nginx, &opt.nginx_paths)
+        || any(opt.caddy, &opt.caddy_paths)
 }
 
 /// Configured domains first; discovered ones are added when their host is not configured yet
@@ -775,6 +914,24 @@ mod tests {
             urls,
             ["https://api.example.com/health", "https://example.com"]
         );
+    }
+
+    #[test]
+    fn daily_schedule() {
+        use chrono::TimeZone;
+        let tz: chrono_tz::Tz = "Asia/Dubai".parse().unwrap(); // UTC+4
+        let now = Utc.with_ymd_and_hms(2026, 12, 9, 1, 0, 0).unwrap(); // 05:00 local
+        assert_eq!(
+            next_run("06:00", tz, now),
+            Utc.with_ymd_and_hms(2026, 12, 9, 2, 0, 0).unwrap()
+        );
+        let later = Utc.with_ymd_and_hms(2026, 12, 9, 3, 0, 0).unwrap(); // 07:00 local
+        assert_eq!(
+            next_run("06:00", tz, later),
+            Utc.with_ymd_and_hms(2026, 12, 10, 2, 0, 0).unwrap()
+        );
+        assert_eq!(parse_time("6:30"), Some((6, 30)));
+        assert_eq!(parse_time("25:00"), None);
     }
 
     #[test]

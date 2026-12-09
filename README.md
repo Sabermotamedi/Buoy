@@ -65,8 +65,8 @@ services:
       HealthCheck__Domains__1__Url: https://api.example.com/health
       HealthCheck__Domains__1__Container: api
 
-      # Or let Buoy find your sites (nginx, Caddy, Traefik / nginx-proxy labels). Needs the mounts below.
-      # Discovery__Enabled: "true"
+      # Sites in nginx / Caddy configs and Traefik / nginx-proxy labels are also found automatically
+      # (needs the mounts below; turn off with Discovery__Enabled: "false").
       # Skip sites: URL, host or container name, * wildcard (or press i in the UI)
       # HealthCheck__Ignore__0: "*.staging.example.com"
 
@@ -127,6 +127,7 @@ Tip — open the UI like `htop`: `alias buoy='docker exec -it buoy buoy ui'`
 | `1`–`6`, `Tab`, `←` `→` | switch tab |
 | `↑` `↓` | Domains / Containers: select a row |
 | `i` | Domains: ignore / un-ignore the site · Containers: ignore / un-ignore all sites of the container |
+| `d` | Domains: discover sites now (new ones are checked from the next run) |
 | `r` | Domains: run all checks now (not saved, no email) · `Esc` back |
 | `h` | History: switch range 1 h / 6 h / 24 h |
 | `e` / `s` / `Enter` | Email: edit recipients / switch simple test ↔ sample outage alert / send |
@@ -173,7 +174,8 @@ Check what Buoy actually uses (secrets masked): `docker exec buoy buoy check-con
 | `Monitoring.HistoryHours` | `24` | History kept |
 | `Monitoring.HostProcPath` / `HostRootPath` | `/proc` / `/` (Docker: `/host/proc` / `/host/root`) | Host paths |
 | `Monitoring.DockerEndpoint` | `unix:///var/run/docker.sock` | Docker API |
-| `Discovery.Enabled` | `false` | Also check URLs found automatically (see `buoy discover`) |
+| `Discovery.Enabled` | `true` | Also check sites found automatically (see `buoy discover`) |
+| `Discovery.Time` | `06:00` | Daily discovery time (`App.TimeZone`); also runs at start, `buoy discover` and `d` in the UI |
 | `Discovery.Docker` / `Nginx` / `Caddy` | `true` | Sources to read |
 | `Discovery.NginxPaths[]` / `CaddyPaths[]` | `/etc/nginx` / `/etc/caddy/Caddyfile` | Host paths of the configs |
 
@@ -185,7 +187,7 @@ the check still fails on `502`, timeouts or DNS errors.
 ```
 buoy                  monitor (default)
 buoy ui               terminal UI
-buoy discover         list sites found in nginx / Caddy configs and Docker labels
+buoy discover         find sites in nginx / Caddy configs and Docker labels now
 buoy check-config     print the effective configuration (secrets masked)
 buoy preview <dir>    write the email templates as HTML files
 buoy version

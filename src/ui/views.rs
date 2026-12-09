@@ -59,7 +59,7 @@ pub fn draw(f: &mut Frame, app: &App) {
 
     let help = match app.tab {
         0 if app.manual.is_some() => "r run again · Esc back to report",
-        0 => "↑↓ select · i ignore/unignore site · r run checks now",
+        0 => "↑↓ select · i ignore/unignore site · d discover sites now · r run checks now",
         2 => "↑↓ select · i ignore/unignore the sites of this container",
         3 => "h change range (1h / 6h / 24h)",
         4 if app.email_editing => "type recipients · Enter/Esc done",
@@ -1184,6 +1184,25 @@ fn config(f: &mut Frame, area: Rect, app: &App) {
         Line::from(""),
         Line::from("Auto-discovery".bold().fg(ACCENT)),
         kv("Enabled", app.settings.discovery.enabled.to_string()),
+        kv(
+            "Runs",
+            format!(
+                "at start, daily {} ({}), d in Domains tab",
+                app.settings.discovery.time, app.settings.app.time_zone
+            ),
+        ),
+        kv(
+            "Last run",
+            match app.discovered.last_run_utc {
+                Some(t) => format!(
+                    "{} ({} ago), {} site(s)",
+                    local(t, "%m-%d %H:%M"),
+                    ago(Utc::now() - t),
+                    app.discovered.sites.len()
+                ),
+                None => "never".into(),
+            },
+        ),
         kv(
             "Sources",
             [
