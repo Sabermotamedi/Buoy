@@ -103,28 +103,22 @@ fn domains(f: &mut Frame, area: Rect, app: &App) {
         ]);
         f.render_widget(Paragraph::new(text).block(Block::bordered()), summary);
 
-        let rows = app
-            .settings
-            .health_check
-            .domains
-            .iter()
-            .zip(manual)
-            .map(|(d, r)| match r {
-                None => Row::new(vec![
-                    Cell::from("…").fg(Color::DarkGray),
-                    Cell::from(d.url.clone()),
-                    Cell::from(d.container.clone()).fg(Color::Gray),
-                    Cell::from("checking").fg(Color::DarkGray),
-                    Cell::from(""),
-                ]),
-                Some(r) => Row::new(vec![
-                    badge(r.healthy),
-                    Cell::from(r.url.clone()),
-                    Cell::from(r.container.clone()).fg(Color::Gray),
-                    Cell::from(r.detail.clone()),
-                    Cell::from(format!("{} ms", r.elapsed_ms)),
-                ]),
-            });
+        let rows = app.manual_targets.iter().zip(manual).map(|(d, r)| match r {
+            None => Row::new(vec![
+                Cell::from("…").fg(Color::DarkGray),
+                Cell::from(d.url.clone()),
+                Cell::from(d.container.clone()).fg(Color::Gray),
+                Cell::from("checking").fg(Color::DarkGray),
+                Cell::from(""),
+            ]),
+            Some(r) => Row::new(vec![
+                badge(r.healthy),
+                Cell::from(r.url.clone()),
+                Cell::from(r.container.clone()).fg(Color::Gray),
+                Cell::from(r.detail.clone()),
+                Cell::from(format!("{} ms", r.elapsed_ms)),
+            ]),
+        });
         let table = Table::new(
             rows,
             [
@@ -1144,6 +1138,23 @@ fn config(f: &mut Frame, area: Rect, app: &App) {
         kv("Host root", m.host_root_path.clone()),
         kv("Docker", m.docker_endpoint.clone()),
         kv("History file", app.metrics_store.path.display().to_string()),
+        Line::from(""),
+        Line::from("Auto-discovery".bold().fg(ACCENT)),
+        kv("Enabled", app.settings.discovery.enabled.to_string()),
+        kv(
+            "Sources",
+            [
+                (app.settings.discovery.docker, "docker"),
+                (app.settings.discovery.nginx, "nginx"),
+                (app.settings.discovery.caddy, "caddy"),
+            ]
+            .iter()
+            .filter(|(on, _)| *on)
+            .map(|(_, n)| *n)
+            .collect::<Vec<_>>()
+            .join(", "),
+        ),
+        kv("Exclude", app.settings.discovery.exclude.join(", ")),
     ];
     f.render_widget(
         Paragraph::new(lines)
@@ -1152,11 +1163,15 @@ fn config(f: &mut Frame, area: Rect, app: &App) {
         left,
     );
 
-    let rows = h.domains.iter().map(|d| {
+    let targets = app.all_targets();
+    let rows = targets.iter().map(|d| {
+        let configured = h.domains.iter().any(|c| c.url == d.url);
         Row::new(vec![
             Cell::from(d.url.clone()),
             Cell::from(d.container.clone()).fg(Color::Gray),
-            if d.expected_status == 200 {
+            if !configured {
+                Cell::from("200 auto").fg(ACCENT)
+            } else if d.expected_status == 200 {
                 Cell::from("200").dark_gray()
             } else {
                 Cell::from(d.expected_status.to_string()).yellow()
@@ -1167,12 +1182,12 @@ fn config(f: &mut Frame, area: Rect, app: &App) {
         rows,
         [
             Constraint::Percentage(55),
-            Constraint::Percentage(35),
-            Constraint::Length(8),
+            Constraint::Percentage(30),
+            Constraint::Length(9),
         ],
     )
     .header(header(&["Domain", "Container", "Expects"]))
-    .block(Block::bordered().title(format!(" Monitored domains ({}) ", h.domains.len())));
+    .block(Block::bordered().title(format!(" Monitored domains ({}) ", targets.len())));
     f.render_widget(table, right);
 }
 

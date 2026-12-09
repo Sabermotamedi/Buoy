@@ -16,6 +16,7 @@ pub struct Settings {
     pub health_check: HealthCheckOptions,
     pub email_sender: EmailOptions,
     pub monitoring: MonitoringOptions,
+    pub discovery: DiscoveryOptions,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -144,6 +145,36 @@ impl Default for MonitoringOptions {
     }
 }
 
+/// Find URLs to check automatically (see `discovery.rs`). Paths are host paths; in Docker they are
+/// read under `Monitoring.HostRootPath` (the host's `/` mounted at `/host/root`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct DiscoveryOptions {
+    /// Check discovered URLs automatically, in addition to `HealthCheck.Domains`.
+    pub enabled: bool,
+    pub docker: bool,
+    pub nginx: bool,
+    pub caddy: bool,
+    pub nginx_paths: Vec<String>,
+    pub caddy_paths: Vec<String>,
+    /// Patterns (`*` wildcard) matched against the host or URL, e.g. `*.staging.example.com`.
+    pub exclude: Vec<String>,
+}
+
+impl Default for DiscoveryOptions {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            docker: true,
+            nginx: true,
+            caddy: true,
+            nginx_paths: vec!["/etc/nginx".into()],
+            caddy_paths: vec!["/etc/caddy/Caddyfile".into()],
+            exclude: vec![],
+        }
+    }
+}
+
 /// App name + time zone, set once at startup and used by templates and the UI.
 static APP: OnceLock<(String, chrono_tz::Tz)> = OnceLock::new();
 
@@ -195,6 +226,9 @@ pub fn load() -> Result<Settings> {
     }
     if let Some(v) = get_ci(&root, "Monitoring") {
         settings.monitoring = serde_json::from_value(v.clone()).context("Monitoring section")?;
+    }
+    if let Some(v) = get_ci(&root, "Discovery") {
+        settings.discovery = serde_json::from_value(v.clone()).context("Discovery section")?;
     }
 
     // Data files default to the data directory.

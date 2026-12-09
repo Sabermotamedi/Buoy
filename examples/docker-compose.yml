@@ -12,13 +12,15 @@ services:
     image: sabermm/buoy:latest
     container_name: buoy
     restart: unless-stopped
+    # environment:
+    #   Discovery__Enabled: "true"        # also check sites found in nginx/Caddy configs and Docker labels
     env_file:
       - path: .env          # EmailSender__UserName=... / EmailSender__Password=...
         required: false
     volumes:
       - ./buoy.json:/config/buoy.json:ro
       - ./data:/data
-      # Server monitoring (optional, read-only). Remove these three lines for website checks only.
+      # Server monitoring + auto-discovery (optional, read-only). Remove these three lines for website checks only.
       - /proc:/host/proc:ro
       - /:/host/root:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro

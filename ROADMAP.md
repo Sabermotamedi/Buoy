@@ -8,7 +8,8 @@ and can **fix** it — with an htop-style terminal UI instead of a web dashboard
 - Domain checks, email alerts, VPS + container metrics, terminal UI
 - Fully configurable (file or env only), Docker Hub multi-arch image
 
-## v0.2 — Better alerts
+## v0.2 — Zero config & better alerts
+- [x] Auto-discover sites from nginx / Caddy configs and Traefik, nginx-proxy, Caddy Docker labels (`buoy discover`, `Discovery.Enabled`)
 - [ ] Alert channels: generic webhook, Slack, Discord, Telegram (each optional)
 - [ ] Confirm failures: alert only after N failed checks in a row (no false alarms from one blip)
 - [ ] Per-domain options: method, headers, "body must contain", custom timeout
@@ -23,7 +24,7 @@ and can **fix** it — with an htop-style terminal UI instead of a web dashboard
 - [ ] Daily / weekly summary email: uptime %, slowest sites, busiest containers
 
 ## v0.4 — Zero config & auto-fix
-- [ ] Auto-discover domains from Docker labels (`buoy.url=…`) and Traefik / Caddy labels
+- [ ] Own Docker labels (`buoy.url=…`, `buoy.expect=404`, `buoy.ignore=true`)
 - [ ] Optional auto-restart of the container behind a down domain (with limits + cooldown),
       then report "restarted, back UP"
 

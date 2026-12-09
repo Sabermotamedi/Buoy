@@ -49,6 +49,8 @@ pub struct App {
 
     /// Manual "run checks now" results (not saved, no email). None = showing the report.
     pub manual: Option<Vec<Option<CheckResult>>>,
+    /// URLs of the current manual check (configured + discovered ones from the report).
+    pub manual_targets: Vec<crate::config::DomainTarget>,
 
     pub history_hours: i64,
 
@@ -94,6 +96,7 @@ impl App {
             tx_trend: recent.iter().map(|p| p.net_tx).collect(),
             containers: None,
             manual: None,
+            manual_targets: vec![],
             history_hours: 1,
             email_input,
             email_editing: false,
@@ -217,7 +220,8 @@ impl App {
     }
 
     fn run_checks(&mut self) {
-        let domains = self.settings.health_check.domains.clone();
+        let domains = self.all_targets();
+        self.manual_targets = domains.clone();
         self.manual = Some(vec![None; domains.len()]);
         let checker = match Checker::new(&self.settings.health_check) {
             Ok(c) => c,
@@ -231,6 +235,21 @@ impl App {
                 let _ = tx.send(Msg::Manual(i, r));
             });
         }
+    }
+
+    /// Configured domains plus discovered ones the monitor has checked (they are in the report).
+    pub fn all_targets(&self) -> Vec<crate::config::DomainTarget> {
+        let mut out = self.settings.health_check.domains.clone();
+        for d in &self.report.domains {
+            if !out.iter().any(|t| t.url == d.url) {
+                out.push(crate::config::DomainTarget {
+                    url: d.url.clone(),
+                    container: d.container.clone(),
+                    ..Default::default()
+                });
+            }
+        }
+        out
     }
 
     pub fn recipients(&self) -> Vec<String> {

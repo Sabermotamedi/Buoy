@@ -1,6 +1,6 @@
 [package]
 name = "buoy"
-version = "0.1.0"
+version = "0.2.0"
 description = "A tiny beacon for your servers: website checks, alerts, server and container monitoring with a terminal UI"
 license = "MIT"
 repository = "https://github.com/Sabermotamedi/Buoy"

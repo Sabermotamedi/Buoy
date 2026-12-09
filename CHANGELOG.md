@@ -1,6 +1,14 @@
 # Changelog
 
-## [Unreleased] — 0.1.0
+## [0.2.0] — Unreleased
+
+- Auto-discovery of URLs: nginx `server_name`, Caddyfile sites, Traefik router rules, nginx-proxy
+  `VIRTUAL_HOST` / `LETSENCRYPT_HOST` and caddy-docker-proxy labels, with the container behind each site
+- `buoy discover` command; `Discovery.Enabled` checks discovered sites automatically (new sites picked up
+  on every run), `Discovery.Exclude` patterns
+- UI: manual check (`r`) and Config tab include discovered sites
+
+## [0.1.0] — 2026-12-09
 
 First public version.
 

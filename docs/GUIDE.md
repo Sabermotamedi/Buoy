@@ -62,7 +62,7 @@ docker logs buoy
 You should see:
 
 ```
-INFO Buoy 0.1.0 starting: 2 domain(s), email alerts off (log only), server monitoring off
+INFO Buoy 0.2.0 starting: 2 domain(s), email alerts off (log only), server monitoring off
 INFO Checking 2 domains every 300s, report: /data/report.json
 INFO OK   https://example.com -> 200 OK (82 ms)
 ```
@@ -162,6 +162,69 @@ How a check works:
 
 **Alerts are sent only when the state changes**: one email when a site goes DOWN and one when it is UP again.
 No repeated emails while it stays down. If sending fails, Buoy tries again at the next check.
+
+### Find websites automatically (auto-discovery)
+
+Instead of listing every URL, Buoy can find your sites. It reads (read-only):
+
+| Source | What it reads | Container name |
+|---|---|---|
+| **nginx** | `server_name` in `/etc/nginx` (`nginx.conf`, `conf.d/*.conf`, `sites-enabled/*`; disabled sites in `sites-available` are ignored) | from `proxy_pass`: a container name, or a `localhost:PORT` a container publishes |
+| **Caddy** | site addresses in `/etc/caddy/Caddyfile` | from `reverse_proxy`, same as nginx |
+| **Traefik** | container labels ``traefik.http.routers.<name>.rule=Host(`a.com`)`` | the labelled container |
+| **nginx-proxy** | container env `VIRTUAL_HOST` / `LETSENCRYPT_HOST` | the container |
+| **caddy-docker-proxy** | container labels `caddy=a.com` | the container |
+
+It needs the same mounts as server monitoring: `/:/host/root:ro` (for the config files) and the Docker
+socket (for labels and container names).
+
+**Step 1 — see what it finds:**
+
+```bash
+docker exec buoy buoy discover
+```
+
+```
+Found 3 URL(s):
+
+  URL                        Container  Source
+  https://api.example.com    api        nginx /etc/nginx/conf.d/api.conf
+  https://blog.example.com   blog       docker traefik label
+  https://shop.example.com   shop       nginx /etc/nginx/sites-available/shop  (already configured)
+```
+
+It also prints a ready-to-paste `"Domains": [...]` block, if you prefer a fixed list.
+
+**Step 2 — check them automatically:**
+
+```
+Discovery__Enabled=true
+```
+
+Buoy now runs discovery before every check: a new site is picked up on its own, and a removed one stops being
+checked. Your own `HealthCheck.Domains` always win: if you configured `https://api.example.com/health`, the
+discovered `https://api.example.com` is not added.
+
+Skipped on purpose: wildcards (`*.example.com`), regex names, `_`, `localhost`, IP addresses, and local names
+(`.local`, `.internal`, `.lan`, `.test`). Skip more with patterns:
+
+```
+Discovery__Exclude__0=*.staging.example.com
+Discovery__Exclude__1=www.*
+```
+
+HTTPS is used when the site listens on 443 / `ssl` (nginx), has TLS (Traefik), `LETSENCRYPT_HOST`
+(nginx-proxy), or is a normal Caddy site. Otherwise `http://`.
+
+Configs in another place (e.g. an nginx container with its config in `/srv/proxy/nginx`)? Use host paths:
+
+```
+Discovery__NginxPaths__0=/srv/proxy/nginx
+Discovery__CaddyPaths__0=/srv/caddy/Caddyfile
+```
+
+> Discovered URLs are expected to answer `200`. For a site that normally answers something else, add it to
+> `HealthCheck.Domains` with its `ExpectedStatus` (or exclude it).
 
 ## 6. Configure email alerts
 
@@ -339,6 +402,11 @@ services:
 | `Monitoring.HostProcPath` | `/host/proc` in Docker | Where the host `/proc` is mounted |
 | `Monitoring.HostRootPath` | `/host/root` in Docker | Where the host `/` is mounted (disk usage) |
 | `Monitoring.DockerEndpoint` | `unix:///var/run/docker.sock` | Docker API |
+| `Discovery.Enabled` | `false` | Also check URLs found automatically ([section 5](#find-websites-automatically-auto-discovery)) |
+| `Discovery.Docker` / `Nginx` / `Caddy` | `true` | Sources to read |
+| `Discovery.NginxPaths[]` | `/etc/nginx` | Host paths of nginx configs (folder or file) |
+| `Discovery.CaddyPaths[]` | `/etc/caddy/Caddyfile` | Host paths of Caddyfiles |
+| `Discovery.Exclude[]` | – | Hosts/URLs to skip; `*` wildcard |
 | `BUOY_CONFIG` (env only) | `/config/buoy.json` in Docker | Path of the JSON file |
 
 ## 11. Data, logs and backups
@@ -364,7 +432,7 @@ docker compose pull && docker compose up -d        # Compose
 docker pull sabermm/buoy && docker rm -f buoy && docker run … (same command as before)
 ```
 
-Pin a version so updates only happen when you choose: `sabermm/buoy:0.1.0` (exact), `sabermm/buoy:0.1`
+Pin a version so updates only happen when you choose: `sabermm/buoy:0.2.0` (exact), `sabermm/buoy:0.2`
 (bug fixes only) or `sabermm/buoy:0`. The same image is also on `ghcr.io/sabermotamedi/buoy`.
 
 Check the running version: `docker exec buoy buoy version`.
@@ -400,6 +468,7 @@ goes down.
 | `SMTP send failed: … Authentication required` / `535` | User or password missing or wrong. Check `.env` is next to `docker-compose.yml` and run `check-config` (it shows `********` when a password is set). Gmail needs an App Password. |
 | `SMTP send failed: Connection refused` / timeout | Wrong host or port, or your server provider blocks outgoing SMTP. Use port 587; some VPS providers block SMTP until you ask them. |
 | Test email works but goes to spam | Send from an address of a domain you own and set SPF/DKIM for it with your provider. |
+| `buoy discover` finds nothing | Mount `/:/host/root:ro` and the Docker socket. If nginx/Caddy configs are not in `/etc`, set `Discovery__NginxPaths__0` / `Discovery__CaddyPaths__0`. |
 | `Server monitoring off: /host/proc/stat not found` | The `/proc:/host/proc:ro` mount is missing. |
 | Containers tab is empty | The Docker socket mount is missing. |
 | Disk shows 0 or the wrong disk | The `/:/host/root:ro` mount is missing. |

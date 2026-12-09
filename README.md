@@ -5,6 +5,8 @@ comes back), and watches your server and Docker containers — with an `htop`-st
 
 - **Tiny:** one static binary, **~3 MB RAM**, **~8 MB Docker image**, near-zero CPU
 - **Website checks:** status code, redirects, timeouts, expected status per URL, container name per URL
+- **Auto-discovery:** finds your sites in nginx / Caddy configs and Traefik, nginx-proxy and Caddy Docker labels —
+  no need to list every URL (`buoy discover`)
 - **Alerts on change only:** one email when a site goes DOWN, one when it RECOVERS — retried if sending fails
 - **Server monitoring:** CPU, RAM, swap, disk, load, network, plus CPU / memory / network / disk I/O per container
 - **24 h history** with graphs (1 h / 6 h / 24 h)
@@ -62,6 +64,10 @@ services:
       HealthCheck__Domains__0__Container: website        # optional: container behind this URL
       HealthCheck__Domains__1__Url: https://api.example.com/health
       HealthCheck__Domains__1__Container: api
+
+      # Or let Buoy find your sites (nginx, Caddy, Traefik / nginx-proxy labels). Needs the mounts below.
+      # Discovery__Enabled: "true"
+      # Discovery__Exclude__0: "*.staging.example.com"
 
       # Who gets the alert emails (add __1__, __2__, ...)
       HealthCheck__Recipients__0: you@example.com
@@ -163,6 +169,10 @@ Check what Buoy actually uses (secrets masked): `docker exec buoy buoy check-con
 | `Monitoring.HistoryHours` | `24` | History kept |
 | `Monitoring.HostProcPath` / `HostRootPath` | `/proc` / `/` (Docker: `/host/proc` / `/host/root`) | Host paths |
 | `Monitoring.DockerEndpoint` | `unix:///var/run/docker.sock` | Docker API |
+| `Discovery.Enabled` | `false` | Also check URLs found automatically (see `buoy discover`) |
+| `Discovery.Docker` / `Nginx` / `Caddy` | `true` | Sources to read |
+| `Discovery.NginxPaths[]` / `CaddyPaths[]` | `/etc/nginx` / `/etc/caddy/Caddyfile` | Host paths of the configs |
+| `Discovery.Exclude[]` | – | Hosts/URLs to skip, `*` wildcard, e.g. `*.staging.example.com` |
 
 `ExpectedStatus` is for endpoints that normally answer something else — e.g. an API whose root returns `404`:
 the check still fails on `502`, timeouts or DNS errors.
@@ -172,6 +182,7 @@ the check still fails on `502`, timeouts or DNS errors.
 ```
 buoy                  monitor (default)
 buoy ui               terminal UI
+buoy discover         list sites found in nginx / Caddy configs and Docker labels
 buoy check-config     print the effective configuration (secrets masked)
 buoy preview <dir>    write the email templates as HTML files
 buoy version

@@ -2,12 +2,14 @@
 //!
 //!   buoy                  monitor domains + sample server metrics (default, used in Docker)
 //!   buoy ui               interactive terminal UI
+//!   buoy discover         list URLs found in Docker labels, nginx and Caddy configs
 //!   buoy check-config     print the effective configuration (secrets masked) and exit
 //!   buoy preview DIR      write the email templates as HTML files (no email sent)
 //!   buoy version          print the version
 
 mod checker;
 mod config;
+mod discovery;
 mod docker;
 mod email;
 mod host;
@@ -24,6 +26,7 @@ const USAGE: &str = "usage: buoy [command]
 commands:
   (none)            monitor domains and sample server metrics
   ui                interactive terminal UI
+  discover          list URLs found in Docker labels, nginx and Caddy configs
   check-config      print the effective configuration (secrets masked)
   preview <dir>     write the email templates as HTML files
   version           print the version
@@ -70,6 +73,7 @@ fn main() -> Result<()> {
             let h = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(45);
             runtime.block_on(ui::snapshot(settings, w, h))
         }
+        Some("discover") => runtime.block_on(discover(settings)),
         Some("check-config") => {
             println!("{}", settings.masked_json());
             println!(
@@ -98,7 +102,7 @@ fn main() -> Result<()> {
 
 /// Monitor + sampler until SIGTERM / Ctrl-C.
 async fn serve(settings: config::Settings) -> Result<()> {
-    let has_domains = !settings.health_check.domains.is_empty();
+    let has_domains = !settings.health_check.domains.is_empty() || settings.discovery.enabled;
     let has_host = settings.monitoring.enabled
         && std::path::Path::new(&settings.monitoring.host_proc_path)
             .join("stat")
@@ -111,10 +115,15 @@ async fn serve(settings: config::Settings) -> Result<()> {
         );
     }
     tracing::info!(
-        "{} {} starting: {} domain(s), email alerts {}, server monitoring {}",
+        "{} {} starting: {} domain(s){}, email alerts {}, server monitoring {}",
         settings.app.name,
         env!("CARGO_PKG_VERSION"),
         settings.health_check.domains.len(),
+        if settings.discovery.enabled {
+            " + auto-discovery"
+        } else {
+            ""
+        },
         if settings.email_enabled() {
             "on"
         } else {
@@ -136,5 +145,83 @@ async fn serve(settings: config::Settings) -> Result<()> {
         },
     }
     sampler.abort();
+    Ok(())
+}
+
+/// `buoy discover`: show what auto-discovery finds and how to use it.
+async fn discover(settings: config::Settings) -> Result<()> {
+    let d = discovery::discover(&settings).await;
+    for n in &d.notes {
+        println!("  · {n}");
+    }
+    let configured: std::collections::HashSet<String> = settings
+        .health_check
+        .domains
+        .iter()
+        .filter_map(|x| discovery::host_of(&x.url))
+        .collect();
+    if d.found.is_empty() {
+        println!("\nNo URLs found.");
+        println!(
+            "Mount the host root read-only (-v /:/host/root:ro) and the Docker socket, or set"
+        );
+        println!("Discovery__NginxPaths__0 / Discovery__CaddyPaths__0 to where your configs are.");
+        return Ok(());
+    }
+    let w = d
+        .found
+        .iter()
+        .map(|f| f.url.len())
+        .max()
+        .unwrap_or(0)
+        .max(3);
+    let cw = d
+        .found
+        .iter()
+        .map(|f| f.container.len())
+        .max()
+        .unwrap_or(0)
+        .max(9);
+    println!("\nFound {} URL(s):\n", d.found.len());
+    println!("  {:<w$}  {:<cw$}  Source", "URL", "Container");
+    for f in &d.found {
+        let mark = if discovery::host_of(&f.url).is_some_and(|h| configured.contains(&h)) {
+            "  (already configured)"
+        } else {
+            ""
+        };
+        let c = if f.container.is_empty() {
+            "-"
+        } else {
+            &f.container
+        };
+        println!("  {:<w$}  {c:<cw$}  {}{mark}", f.url, f.source);
+    }
+    let new: Vec<_> = d
+        .found
+        .iter()
+        .filter(|f| discovery::host_of(&f.url).is_some_and(|h| !configured.contains(&h)))
+        .collect();
+    println!("\nCheck them automatically (new sites are picked up on every run):");
+    println!(
+        "  Discovery__Enabled=true          (skip some with Discovery__Exclude__0=*.staging.example.com)"
+    );
+    if !new.is_empty() {
+        println!("\nOr add them to HealthCheck.Domains in buoy.json:");
+        let items: Vec<String> = new
+            .iter()
+            .map(|f| {
+                if f.container.is_empty() {
+                    format!("    {{ \"Url\": \"{}\" }}", f.url)
+                } else {
+                    format!(
+                        "    {{ \"Url\": \"{}\", \"Container\": \"{}\" }}",
+                        f.url, f.container
+                    )
+                }
+            })
+            .collect();
+        println!("  \"Domains\": [\n{}\n  ]", items.join(",\n"));
+    }
     Ok(())
 }

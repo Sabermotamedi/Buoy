@@ -11,7 +11,8 @@ use std::time::Duration;
 
 pub async fn run(settings: Settings) -> anyhow::Result<()> {
     let opt = &settings.health_check;
-    if opt.domains.is_empty() {
+    let discovery_on = settings.discovery.enabled;
+    if opt.domains.is_empty() && !discovery_on {
         tracing::info!("No domains configured; domain checks are off");
         std::future::pending::<()>().await;
     }
@@ -21,16 +22,49 @@ pub async fn run(settings: Settings) -> anyhow::Result<()> {
     let store = ReportStore::new(&opt.report_path);
 
     tracing::info!(
-        "Checking {} domains every {}s, report: {}",
+        "Checking {} domain(s){} every {}s, report: {}",
         opt.domains.len(),
+        if discovery_on { " + discovered" } else { "" },
         opt.interval_seconds,
         store.path.display()
     );
 
     let mut report = store.load();
+    let mut discovered: Option<Vec<String>> = None;
 
     loop {
-        let results = checker.check_all(&opt.domains).await;
+        let domains = if discovery_on {
+            let d = crate::discovery::discover(&settings).await;
+            let urls: Vec<String> = d.found.iter().map(|f| f.url.clone()).collect();
+            match &discovered {
+                None => {
+                    for n in &d.notes {
+                        tracing::info!("Discovery: {n}");
+                    }
+                    tracing::info!(
+                        "Discovery: {} URL(s) found{}{}",
+                        urls.len(),
+                        if urls.is_empty() { "" } else { ": " },
+                        urls.join(", ")
+                    );
+                }
+                Some(prev) => {
+                    let added: Vec<_> = urls.iter().filter(|u| !prev.contains(u)).collect();
+                    let gone: Vec<_> = prev.iter().filter(|u| !urls.contains(u)).collect();
+                    if !added.is_empty() {
+                        tracing::info!("Discovery: new {added:?}");
+                    }
+                    if !gone.is_empty() {
+                        tracing::info!("Discovery: gone {gone:?}");
+                    }
+                }
+            }
+            discovered = Some(urls);
+            crate::discovery::merge(&opt.domains, &d.found)
+        } else {
+            opt.domains.clone()
+        };
+        let results = checker.check_all(&domains).await;
         for r in &results {
             if r.healthy {
                 tracing::info!("OK   {} -> {} ({} ms)", r.url, r.detail, r.elapsed_ms);
