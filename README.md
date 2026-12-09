@@ -29,7 +29,7 @@ docker run -d --name buoy --restart unless-stopped \
   -e HealthCheck__Domains__0__Url=https://example.com \
   -e HealthCheck__Domains__1__Url=https://api.example.com/health \
   -v buoy-data:/data \
-  sabermotamedi/buoy
+  sabermm/buoy
 ```
 
 Without email settings Buoy logs alerts only (`docker logs buoy`). Open the UI:

@@ -9,7 +9,7 @@
 
 services:
   buoy:
-    image: sabermotamedi/buoy:latest
+    image: sabermm/buoy:latest
     container_name: buoy
     restart: unless-stopped
     env_file:
