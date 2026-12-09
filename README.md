@@ -19,7 +19,7 @@ comes back), and watches your server and Docker containers — with an `htop`-st
 monitoring, the terminal UI, updates and troubleshooting.
 
 
-Website checks only (no config file needed):
+### Website checks only (one command)
 
 ```bash
 docker run -d --name buoy --restart unless-stopped \
@@ -35,17 +35,81 @@ Without email settings Buoy logs alerts only (`docker logs buoy`). Open the UI:
 docker exec -it buoy buoy ui
 ```
 
-Full setup with email alerts and server + container monitoring:
-[`examples/docker-compose.yml`](examples/docker-compose.yml) and [`examples/buoy.json`](examples/buoy.json).
+### Full setup with Docker Compose (email alerts + server and container monitoring)
+
+**1. Create a folder:**
 
 ```bash
-mkdir buoy && cd buoy
-curl -O https://raw.githubusercontent.com/Sabermotamedi/Buoy/main/examples/docker-compose.yml
-curl -O https://raw.githubusercontent.com/Sabermotamedi/Buoy/main/examples/buoy.json
-# edit buoy.json; put SMTP credentials in .env (see .env.example)
-docker compose up -d
-docker exec -it buoy buoy ui
+mkdir -p ~/buoy && cd ~/buoy
 ```
+
+**2. Create `docker-compose.yml`** — change the URLs, emails and SMTP server to yours:
+
+```yaml
+services:
+  buoy:
+    image: sabermm/buoy:latest
+    container_name: buoy
+    restart: unless-stopped
+    env_file: .env                     # SMTP user + password (step 3)
+    environment:
+      App__Name: Buoy
+      App__TimeZone: UTC               # e.g. Europe/Berlin, Asia/Dubai
+
+      # Websites to check (add __2__, __3__, ...)
+      HealthCheck__IntervalSeconds: 300
+      HealthCheck__Domains__0__Url: https://example.com
+      HealthCheck__Domains__0__Container: website        # optional: container behind this URL
+      HealthCheck__Domains__1__Url: https://api.example.com/health
+      HealthCheck__Domains__1__Container: api
+
+      # Who gets the alert emails (add __1__, __2__, ...)
+      HealthCheck__Recipients__0: you@example.com
+
+      # SMTP server (port 587, STARTTLS)
+      EmailSender__Host: smtp.gmail.com
+      EmailSender__Port: 587
+      EmailSender__FromEmail: you@gmail.com
+      EmailSender__FromName: Buoy
+    volumes:
+      - ./data:/data
+      # Server + container monitoring (read-only). Remove these 3 lines for website checks only.
+      - /proc:/host/proc:ro
+      - /:/host/root:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+```
+
+**3. Create `.env`** with your SMTP login (kept out of the compose file):
+
+```bash
+cat > .env <<'END'
+EmailSender__UserName=you@gmail.com
+EmailSender__Password=your-smtp-password
+END
+chmod 600 .env
+```
+
+| Provider | `EmailSender__Host` | Login |
+|---|---|---|
+| Gmail | `smtp.gmail.com` | Gmail address + [App Password](https://myaccount.google.com/apppasswords) (not your normal password) |
+| Outlook / Microsoft 365 | `smtp.office365.com` | your address + password |
+| Amazon SES | `email-smtp.<region>.amazonaws.com` | SES SMTP credentials |
+| Mailgun | `smtp.mailgun.org` | SMTP user + password |
+| Brevo | `smtp-relay.brevo.com` | SMTP login + SMTP key |
+
+**4. Check and start:**
+
+```bash
+docker compose run --rm buoy check-config   # shows the settings, "email alerts: enabled"
+docker compose up -d
+docker logs buoy                            # first check results
+```
+
+**5. Open the UI and send a test email:** `docker exec -it buoy buoy ui` → press `5` → `Enter`.
+
+Prefer a JSON config file? See [`examples/docker-compose.yml`](examples/docker-compose.yml) +
+[`examples/buoy.json`](examples/buoy.json). Every option is explained in the
+[User Guide](https://github.com/Sabermotamedi/Buoy/blob/main/docs/GUIDE.md).
 
 Tip — open the UI like `htop`: `alias buoy='docker exec -it buoy buoy ui'`
 
