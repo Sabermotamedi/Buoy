@@ -67,7 +67,8 @@ services:
 
       # Or let Buoy find your sites (nginx, Caddy, Traefik / nginx-proxy labels). Needs the mounts below.
       # Discovery__Enabled: "true"
-      # Discovery__Exclude__0: "*.staging.example.com"
+      # Skip sites: URL, host or container name, * wildcard (or press i in the UI)
+      # HealthCheck__Ignore__0: "*.staging.example.com"
 
       # Who gets the alert emails (add __1__, __2__, ...)
       HealthCheck__Recipients__0: you@example.com
@@ -124,6 +125,8 @@ Tip — open the UI like `htop`: `alias buoy='docker exec -it buoy buoy ui'`
 | Key | Action |
 |---|---|
 | `1`–`6`, `Tab`, `←` `→` | switch tab |
+| `↑` `↓` | Domains / Containers: select a row |
+| `i` | Domains: ignore / un-ignore the site · Containers: ignore / un-ignore all sites of the container |
 | `r` | Domains: run all checks now (not saved, no email) · `Esc` back |
 | `h` | History: switch range 1 h / 6 h / 24 h |
 | `e` / `s` / `Enter` | Email: edit recipients / switch simple test ↔ sample outage alert / send |
@@ -160,6 +163,7 @@ Check what Buoy actually uses (secrets masked): `docker exec buoy buoy check-con
 | `HealthCheck.TimeoutSeconds` | `15` | Timeout per check |
 | `HealthCheck.FollowRedirects` | `true` | Follow up to 5 redirects |
 | `HealthCheck.Recipients[]` | – | Alert email recipients; empty = log only |
+| `HealthCheck.Ignore[]` | – | Sites not to check: URL, host or container name, `*` wildcard (also `i` in the UI) |
 | `HealthCheck.MaxEvents` | `200` | Alert history kept in the report |
 | `EmailSender.Host` / `Port` | – / `587` | SMTP server (STARTTLS when `EnableSSL` is true) |
 | `EmailSender.UserName` / `Password` | – | SMTP credentials — prefer env vars / `.env` |
@@ -172,7 +176,6 @@ Check what Buoy actually uses (secrets masked): `docker exec buoy buoy check-con
 | `Discovery.Enabled` | `false` | Also check URLs found automatically (see `buoy discover`) |
 | `Discovery.Docker` / `Nginx` / `Caddy` | `true` | Sources to read |
 | `Discovery.NginxPaths[]` / `CaddyPaths[]` | `/etc/nginx` / `/etc/caddy/Caddyfile` | Host paths of the configs |
-| `Discovery.Exclude[]` | – | Hosts/URLs to skip, `*` wildcard, e.g. `*.staging.example.com` |
 
 `ExpectedStatus` is for endpoints that normally answer something else — e.g. an API whose root returns `404`:
 the check still fails on `502`, timeouts or DNS errors.

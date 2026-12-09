@@ -209,9 +209,11 @@ Skipped on purpose: wildcards (`*.example.com`), regex names, `_`, `localhost`, 
 (`.local`, `.internal`, `.lan`, `.test`). Skip more with patterns:
 
 ```
-Discovery__Exclude__0=*.staging.example.com
-Discovery__Exclude__1=www.*
+HealthCheck__Ignore__0=*.staging.example.com
+HealthCheck__Ignore__1=www.*
 ```
+
+(see [Ignore sites](#ignore-sites-config-or-ui) — you can also press `i` in the UI)
 
 HTTPS is used when the site listens on 443 / `ssl` (nginx), has TLS (Traefik), `LETSENCRYPT_HOST`
 (nginx-proxy), or is a normal Caddy site. Otherwise `http://`.
@@ -224,7 +226,32 @@ Discovery__CaddyPaths__0=/srv/caddy/Caddyfile
 ```
 
 > Discovered URLs are expected to answer `200`. For a site that normally answers something else, add it to
-> `HealthCheck.Domains` with its `ExpectedStatus` (or exclude it).
+> `HealthCheck.Domains` with its `ExpectedStatus` (or ignore it).
+
+### Ignore sites (config or UI)
+
+Ignored sites are **not checked and never alert**. Two ways, use either or both:
+
+**1. In the config** — `HealthCheck.Ignore`, patterns with `*`, matched against the URL, its host or the
+container name:
+
+```json
+"HealthCheck": {
+  "Ignore": [ "*.staging.example.com", "https://example.com/admin*", "pgadmin" ]
+}
+```
+
+or `HealthCheck__Ignore__0=*.staging.example.com`.
+
+**2. In the UI** — no restart needed:
+
+- **Domains** tab: select a site with `↑` `↓`, press `i`. Press `i` again to check it again.
+- **Containers** tab: select a container, press `i` to ignore **all sites of that container**
+  (its CPU / memory stats are still shown).
+
+The choice is saved in `data/ignored.json` and used from the next check run. Ignored sites are shown grey as
+`IGN` with the reason: `config`, `ui` or `container`. Sites ignored in the config can only be changed in the
+config.
 
 ## 6. Configure email alerts
 
@@ -314,6 +341,8 @@ Now just type `buoy`.
 | Key | Action |
 |---|---|
 | `1`–`6`, `Tab`, `←` `→` | switch tab |
+| `↑` `↓` | Domains / Containers tab: select a row |
+| `i` | Domains: ignore / un-ignore the site · Containers: ignore / un-ignore all sites of the container |
 | `r` | Domains tab: check all URLs now (result is not saved, no email). `Esc` to go back |
 | `h` | History tab: range 1 h / 6 h / 24 h |
 | `e` | Email tab: edit the test recipients |
@@ -406,7 +435,7 @@ services:
 | `Discovery.Docker` / `Nginx` / `Caddy` | `true` | Sources to read |
 | `Discovery.NginxPaths[]` | `/etc/nginx` | Host paths of nginx configs (folder or file) |
 | `Discovery.CaddyPaths[]` | `/etc/caddy/Caddyfile` | Host paths of Caddyfiles |
-| `Discovery.Exclude[]` | – | Hosts/URLs to skip; `*` wildcard |
+| `HealthCheck.Ignore[]` | – | Sites not to check: URL, host or container name, `*` wildcard (or `i` in the UI) |
 | `BUOY_CONFIG` (env only) | `/config/buoy.json` in Docker | Path of the JSON file |
 
 ## 11. Data, logs and backups
@@ -414,6 +443,7 @@ services:
 | File | Content |
 |---|---|
 | `/data/report.json` | last result of every URL and the list of past alerts |
+| `/data/ignored.json` | sites and containers ignored in the UI |
 | `/data/metrics.json` | server and container samples for the History tab |
 
 - Logs: `docker logs buoy` (add `-f` to follow, `--since 1h` to limit).
