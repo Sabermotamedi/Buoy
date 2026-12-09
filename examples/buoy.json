@@ -1,0 +1,31 @@
+{
+  "App": {
+    "Name": "Buoy",
+    "TimeZone": "UTC"
+  },
+  "HealthCheck": {
+    "IntervalSeconds": 300,
+    "TimeoutSeconds": 15,
+    "FollowRedirects": true,
+    "Domains": [
+      { "Url": "https://example.com", "Container": "website" },
+      { "Url": "https://api.example.com/health", "Container": "api" },
+      { "Url": "https://legacy.example.com", "Container": "legacy", "ExpectedStatus": 404 }
+    ],
+    "Recipients": [ "ops@example.com" ]
+  },
+  "EmailSender": {
+    "Host": "smtp.example.com",
+    "Port": 587,
+    "EnableSSL": true,
+    "UserName": "",
+    "Password": "",
+    "FromEmail": "buoy@example.com",
+    "FromName": "Buoy"
+  },
+  "Monitoring": {
+    "Enabled": true,
+    "SampleSeconds": 60,
+    "HistoryHours": 24
+  }
+}

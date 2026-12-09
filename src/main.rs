@@ -1,0 +1,140 @@
+//! Buoy — a tiny beacon for your servers.
+//!
+//!   buoy                  monitor domains + sample server metrics (default, used in Docker)
+//!   buoy ui               interactive terminal UI
+//!   buoy check-config     print the effective configuration (secrets masked) and exit
+//!   buoy preview DIR      write the email templates as HTML files (no email sent)
+//!   buoy version          print the version
+
+mod checker;
+mod config;
+mod docker;
+mod email;
+mod host;
+mod metrics;
+mod monitor;
+mod report;
+mod templates;
+mod ui;
+
+use anyhow::Result;
+
+const USAGE: &str = "usage: buoy [command]
+
+commands:
+  (none)            monitor domains and sample server metrics
+  ui                interactive terminal UI
+  check-config      print the effective configuration (secrets masked)
+  preview <dir>     write the email templates as HTML files
+  version           print the version
+
+config: BUOY_CONFIG (default ./buoy.json) + environment overrides (Section__Key)";
+
+fn main() -> Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        Some("version" | "--version" | "-V") => {
+            println!("buoy {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        Some("help" | "--help" | "-h") => {
+            println!("{USAGE}");
+            return Ok(());
+        }
+        _ => {}
+    }
+    let settings = config::load()?;
+
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()?;
+
+    match args.first().map(String::as_str) {
+        Some("ui") => runtime.block_on(ui::run(settings)),
+        Some("preview") => {
+            let dir = std::path::PathBuf::from(args.get(1).map(String::as_str).unwrap_or("."));
+            std::fs::create_dir_all(&dir)?;
+            let (down, up) = templates::sample();
+            std::fs::write(dir.join("alert-down.html"), templates::alert(&down, &up))?;
+            std::fs::write(dir.join("alert-recovered.html"), templates::alert(&[], &up))?;
+            std::fs::write(dir.join("test.html"), templates::test(20))?;
+            println!(
+                "Previews written to {}",
+                std::fs::canonicalize(&dir)?.display()
+            );
+            Ok(())
+        }
+        Some("snapshot") => {
+            let w = args.get(1).and_then(|v| v.parse().ok()).unwrap_or(150);
+            let h = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(45);
+            runtime.block_on(ui::snapshot(settings, w, h))
+        }
+        Some("check-config") => {
+            println!("{}", settings.masked_json());
+            println!(
+                "\nemail alerts: {}",
+                if settings.email_enabled() {
+                    "enabled"
+                } else {
+                    "disabled (log only)"
+                }
+            );
+            Ok(())
+        }
+        Some(other) => anyhow::bail!("unknown command '{other}'\n\n{USAGE}"),
+        None => {
+            tracing_subscriber::fmt()
+                .with_env_filter(
+                    tracing_subscriber::EnvFilter::try_from_default_env()
+                        .unwrap_or_else(|_| "info".into()),
+                )
+                .with_target(false)
+                .init();
+            runtime.block_on(serve(settings))
+        }
+    }
+}
+
+/// Monitor + sampler until SIGTERM / Ctrl-C.
+async fn serve(settings: config::Settings) -> Result<()> {
+    let has_domains = !settings.health_check.domains.is_empty();
+    let has_host = settings.monitoring.enabled
+        && std::path::Path::new(&settings.monitoring.host_proc_path)
+            .join("stat")
+            .exists();
+    if !has_domains && !has_host {
+        anyhow::bail!(
+            "nothing to do: no domains configured (HealthCheck.Domains) and server monitoring is unavailable \
+             ({}/stat not found)",
+            settings.monitoring.host_proc_path
+        );
+    }
+    tracing::info!(
+        "{} {} starting: {} domain(s), email alerts {}, server monitoring {}",
+        settings.app.name,
+        env!("CARGO_PKG_VERSION"),
+        settings.health_check.domains.len(),
+        if settings.email_enabled() {
+            "on"
+        } else {
+            "off (log only)"
+        },
+        if has_host { "on" } else { "off" },
+    );
+
+    let sampler = tokio::spawn(metrics::run_sampler(settings.monitoring.clone()));
+    let monitor = tokio::spawn(monitor::run(settings));
+
+    let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => tracing::info!("Ctrl-C received, stopping"),
+        _ = term.recv() => tracing::info!("SIGTERM received, stopping"),
+        r = monitor => match r {
+            Ok(Err(e)) => { tracing::error!("Monitor stopped: {e:#}"); return Err(e); }
+            _ => tracing::error!("Monitor stopped unexpectedly"),
+        },
+    }
+    sampler.abort();
+    Ok(())
+}

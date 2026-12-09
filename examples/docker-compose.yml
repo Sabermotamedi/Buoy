@@ -1,0 +1,24 @@
+# Full setup: website checks + email alerts + server and container monitoring.
+#
+#   mkdir buoy && cd buoy
+#   curl -O https://raw.githubusercontent.com/Sabermotamedi/Buoy/main/examples/docker-compose.yml
+#   curl -O https://raw.githubusercontent.com/Sabermotamedi/Buoy/main/examples/buoy.json
+#   # edit buoy.json, put SMTP credentials in .env, then:
+#   docker compose up -d
+#   docker exec -it buoy buoy ui
+
+services:
+  buoy:
+    image: sabermotamedi/buoy:latest
+    container_name: buoy
+    restart: unless-stopped
+    env_file:
+      - path: .env          # EmailSender__UserName=... / EmailSender__Password=...
+        required: false
+    volumes:
+      - ./buoy.json:/config/buoy.json:ro
+      - ./data:/data
+      # Server monitoring (optional, read-only). Remove these three lines for website checks only.
+      - /proc:/host/proc:ro
+      - /:/host/root:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro

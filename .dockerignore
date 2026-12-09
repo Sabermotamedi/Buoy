@@ -1,0 +1,8 @@
+target/
+data/
+.git/
+.github/
+.env
+buoy.json
+examples/
+*.md
