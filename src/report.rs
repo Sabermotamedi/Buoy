@@ -11,6 +11,17 @@ pub struct Report {
     pub last_run_utc: Option<DateTime<Utc>>,
     pub domains: Vec<DomainStatus>,
     pub events: Vec<AlertEvent>,
+    /// Sites skipped in the last run (`HealthCheck.Ignore` or ignored in the UI).
+    pub ignored: Vec<IgnoredSite>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct IgnoredSite {
+    pub url: String,
+    pub container: String,
+    /// config | ui | container
+    pub reason: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

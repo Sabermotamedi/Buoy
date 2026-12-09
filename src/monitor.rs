@@ -31,6 +31,8 @@ pub async fn run(settings: Settings) -> anyhow::Result<()> {
 
     let mut report = store.load();
     let mut discovered: Option<Vec<String>> = None;
+    let ignore_store = crate::ignore::IgnoreStore::new(&opt.ignore_path);
+    let mut ignored_before: Option<Vec<String>> = None;
 
     loop {
         let domains = if discovery_on {
@@ -64,7 +66,34 @@ pub async fn run(settings: Settings) -> anyhow::Result<()> {
         } else {
             opt.domains.clone()
         };
-        let results = checker.check_all(&domains).await;
+        // Ignored sites (config patterns + UI list, re-read every run) are not checked and never alert.
+        let ignore_list = ignore_store.load();
+        let mut active = vec![];
+        let mut ignored = vec![];
+        for d in domains {
+            match crate::ignore::reason(&d, &opt.ignore, &ignore_list) {
+                Some(r) => ignored.push(crate::report::IgnoredSite {
+                    url: d.url,
+                    container: d.container,
+                    reason: r.label().into(),
+                }),
+                None => active.push(d),
+            }
+        }
+        let ignored_urls: Vec<String> = ignored.iter().map(|i| i.url.clone()).collect();
+        if ignored_before.as_ref() != Some(&ignored_urls)
+            && !(ignored_before.is_none() && ignored_urls.is_empty())
+        {
+            tracing::info!(
+                "Ignoring {} site(s): {}",
+                ignored_urls.len(),
+                ignored_urls.join(", ")
+            );
+        }
+        ignored_before = Some(ignored_urls);
+        report.ignored = ignored;
+
+        let results = checker.check_all(&active).await;
         for r in &results {
             if r.healthy {
                 tracing::info!("OK   {} -> {} ({} ms)", r.url, r.detail, r.elapsed_ms);

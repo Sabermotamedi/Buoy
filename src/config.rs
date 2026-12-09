@@ -49,6 +49,10 @@ pub struct HealthCheckOptions {
     pub timeout_seconds: u64,
     pub follow_redirects: bool,
     pub report_path: String,
+    /// Sites not to check: `*` patterns matched against the URL, its host or the container name.
+    pub ignore: Vec<String>,
+    /// Sites ignored in the UI (default `<DataDir>/ignored.json`).
+    pub ignore_path: String,
     pub max_events: usize,
 }
 
@@ -61,6 +65,8 @@ impl Default for HealthCheckOptions {
             timeout_seconds: 15,
             follow_redirects: true,
             report_path: String::new(),
+            ignore: vec![],
+            ignore_path: String::new(),
             max_events: 200,
         }
     }
@@ -157,8 +163,6 @@ pub struct DiscoveryOptions {
     pub caddy: bool,
     pub nginx_paths: Vec<String>,
     pub caddy_paths: Vec<String>,
-    /// Patterns (`*` wildcard) matched against the host or URL, e.g. `*.staging.example.com`.
-    pub exclude: Vec<String>,
 }
 
 impl Default for DiscoveryOptions {
@@ -170,7 +174,6 @@ impl Default for DiscoveryOptions {
             caddy: true,
             nginx_paths: vec!["/etc/nginx".into()],
             caddy_paths: vec!["/etc/caddy/Caddyfile".into()],
-            exclude: vec![],
         }
     }
 }
@@ -233,6 +236,10 @@ pub fn load() -> Result<Settings> {
 
     // Data files default to the data directory.
     let data_dir = Path::new(&settings.app.data_dir);
+    if settings.health_check.ignore_path.trim().is_empty() {
+        settings.health_check.ignore_path =
+            data_dir.join("ignored.json").to_string_lossy().into_owned();
+    }
     if settings.health_check.report_path.trim().is_empty() {
         settings.health_check.report_path =
             data_dir.join("report.json").to_string_lossy().into_owned();

@@ -126,7 +126,7 @@ pub async fn discover(s: &Settings) -> Discovery {
         read_sites("caddy", &opt.caddy_paths, parse_caddyfile);
     }
 
-    d.found = finalize(raw, &opt.exclude);
+    d.found = finalize(raw);
     d
 }
 
@@ -526,18 +526,14 @@ pub fn glob(pattern: &str, text: &str) -> bool {
     true
 }
 
-/// Keep valid, non-excluded hosts; one URL per host (HTTPS and a known container win).
-fn finalize(raw: Vec<Found>, exclude: &[String]) -> Vec<Found> {
+/// Keep valid hosts; one URL per host (HTTPS and a known container win).
+fn finalize(raw: Vec<Found>) -> Vec<Found> {
     let mut by_host: BTreeMap<String, Found> = BTreeMap::new();
     for f in raw {
         let Some(host) = host_of(&f.url) else {
             continue;
         };
-        if !valid_host(&host)
-            || exclude
-                .iter()
-                .any(|p| glob(p.trim(), &host) || glob(p.trim(), &f.url))
-        {
+        if !valid_host(&host) {
             continue;
         }
         match by_host.get_mut(&host) {
@@ -748,9 +744,8 @@ mod tests {
             f("http://_", ""),
             f("http://10.0.0.1", ""),
             f("http://intranet.local", ""),
-            f("https://staging.example.com", ""),
         ];
-        let out = finalize(raw, &["staging.*".into()]);
+        let out = finalize(raw);
         assert_eq!(out, vec![f("https://example.com", "web")]);
     }
 

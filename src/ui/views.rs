@@ -10,7 +10,7 @@ use ratatui::symbols::Marker;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{
     Axis, Bar, BarChart, BarGroup, Block, Cell, Chart, Dataset, Gauge, GraphType, Paragraph, Row,
-    Sparkline, Table, Tabs, Wrap,
+    Sparkline, Table, TableState, Tabs, Wrap,
 };
 use std::collections::HashMap;
 
@@ -59,7 +59,8 @@ pub fn draw(f: &mut Frame, app: &App) {
 
     let help = match app.tab {
         0 if app.manual.is_some() => "r run again · Esc back to report",
-        0 => "r run checks now",
+        0 => "↑↓ select · i ignore/unignore site · r run checks now",
+        2 => "↑↓ select · i ignore/unignore the sites of this container",
         3 => "h change range (1h / 6h / 24h)",
         4 if app.email_editing => "type recipients · Enter/Esc done",
         4 => "e edit recipients · s switch email type · Enter send",
@@ -71,7 +72,12 @@ pub fn draw(f: &mut Frame, app: &App) {
             Style::new().fg(Color::Black).bg(Color::DarkGray),
         ),
         Span::raw("  "),
-        Span::styled(help, Style::new().fg(Color::Gray)),
+        match &app.notice {
+            Some((text, at)) if at.elapsed().as_secs() < 6 => {
+                Span::styled(text.clone(), Style::new().fg(Color::Yellow).bold())
+            }
+            _ => Span::styled(help, Style::new().fg(Color::Gray)),
+        },
         Span::raw("  "),
         Span::styled(
             local(Utc::now(), "%H:%M:%S"),
@@ -158,6 +164,11 @@ fn domains(f: &mut Frame, area: Rect, app: &App) {
                 } else {
                     "0 down".dark_gray()
                 },
+                if report.ignored.is_empty() {
+                    "".into()
+                } else {
+                    format!("  {} ignored", report.ignored.len()).dark_gray()
+                },
                 format!(
                     "   last run {} ({} ago)",
                     local(t, "%Y-%m-%d %H:%M:%S"),
@@ -185,10 +196,27 @@ fn domains(f: &mut Frame, area: Rect, app: &App) {
         summary,
     );
 
-    let mut sorted: Vec<_> = report.domains.iter().collect();
-    sorted.sort_by(|a, b| a.healthy.cmp(&b.healthy).then(a.url.cmp(&b.url)));
-    let rows = sorted.iter().map(|d| {
-        Row::new(vec![
+    let all_rows = app.domain_rows();
+    let rows = all_rows.iter().map(|r| match (&r.ignored, &r.status) {
+        (Some(reason), _) => Row::new(vec![
+            Cell::from(Line::from(" IGN ".fg(Color::Black).bg(Color::DarkGray))),
+            Cell::from(r.url.clone()).dark_gray(),
+            Cell::from(r.container.clone()).dark_gray(),
+            Cell::from(format!("ignored ({})", reason.label())).dark_gray(),
+            Cell::from(""),
+            Cell::from(""),
+            Cell::from(""),
+        ]),
+        (None, None) => Row::new(vec![
+            Cell::from("  …").dark_gray(),
+            Cell::from(r.url.clone()),
+            Cell::from(r.container.clone()).fg(Color::Gray),
+            Cell::from("waiting for next run").dark_gray(),
+            Cell::from(""),
+            Cell::from(""),
+            Cell::from(""),
+        ]),
+        (None, Some(d)) => Row::new(vec![
             badge(d.healthy),
             Cell::from(d.url.clone()),
             Cell::from(d.container.clone()).fg(Color::Gray),
@@ -200,7 +228,7 @@ fn domains(f: &mut Frame, area: Rect, app: &App) {
                 ago(Utc::now() - d.status_since_utc)
             )),
             Cell::from(local(d.last_checked_utc, "%m-%d %H:%M")).fg(Color::Gray),
-        ])
+        ]),
     });
     let table = Table::new(
         rows,
@@ -223,8 +251,11 @@ fn domains(f: &mut Frame, area: Rect, app: &App) {
         "Since",
         "Checked",
     ]))
-    .block(Block::bordered().title(format!(" Domains ({}) ", report.domains.len())));
-    f.render_widget(table, table_area);
+    .row_highlight_style(Style::new().add_modifier(Modifier::REVERSED))
+    .block(Block::bordered().title(format!(" Domains ({}) ", all_rows.len())));
+    let mut state = TableState::default()
+        .with_selected(Some(app.domain_sel.min(all_rows.len().saturating_sub(1))));
+    f.render_stateful_widget(table, table_area, &mut state);
 
     let email_on = app.settings.email_enabled();
     let events: Vec<Row> = report
@@ -592,17 +623,16 @@ fn containers(f: &mut Frame, area: Rect, app: &App) {
         }
     }
 
-    let mut sorted: Vec<&ContainerUsage> = list.iter().collect();
-    sorted.sort_by(|a, b| {
-        b.running()
-            .cmp(&a.running())
-            .then(b.mem_used.cmp(&a.mem_used))
-    });
+    let sorted = app.sorted_containers();
     let rows = sorted.iter().map(|c| {
-        let domain = match domain_ok.get(c.name.as_str()) {
-            Some(true) => Cell::from("● up").green(),
-            Some(false) => Cell::from("● down").red(),
-            None => Cell::from("-").dark_gray(),
+        let domain = match (
+            app.container_ignored(&c.name),
+            domain_ok.get(c.name.as_str()),
+        ) {
+            (Some(_), _) => Cell::from("ignored").dark_gray(),
+            (None, Some(true)) => Cell::from("● up").green(),
+            (None, Some(false)) => Cell::from("● down").red(),
+            (None, None) => Cell::from("-").dark_gray(),
         };
         let dash = || Cell::from("-").dark_gray();
         Row::new(vec![
@@ -684,8 +714,11 @@ fn containers(f: &mut Frame, area: Rect, app: &App) {
         "PIDs",
         "Status",
     ]))
+    .row_highlight_style(Style::new().add_modifier(Modifier::REVERSED))
     .block(Block::bordered().title(format!(" All containers ({}) ", list.len())));
-    f.render_widget(table, table_area);
+    let mut state = TableState::default()
+        .with_selected(Some(app.container_sel.min(sorted.len().saturating_sub(1))));
+    f.render_stateful_widget(table, table_area, &mut state);
 
     let [mem_area, cpu_area] =
         Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)])
@@ -1122,6 +1155,16 @@ fn config(f: &mut Frame, area: Rect, app: &App) {
         kv("Follow redirects", h.follow_redirects.to_string()),
         kv("Recipients", h.recipients.join(", ")),
         kv("Report file", app.report_store.path.display().to_string()),
+        kv("Ignore (config)", h.ignore.join(", ")),
+        kv(
+            "Ignored in UI",
+            format!(
+                "{} site(s), {} container(s)  ({})",
+                app.ignore_list.urls.len(),
+                app.ignore_list.containers.len(),
+                app.ignore_store.path.display()
+            ),
+        ),
         Line::from(""),
         Line::from("Email".bold().fg(ACCENT)),
         kv(
@@ -1154,7 +1197,6 @@ fn config(f: &mut Frame, area: Rect, app: &App) {
             .collect::<Vec<_>>()
             .join(", "),
         ),
-        kv("Exclude", app.settings.discovery.exclude.join(", ")),
     ];
     f.render_widget(
         Paragraph::new(lines)
@@ -1166,10 +1208,13 @@ fn config(f: &mut Frame, area: Rect, app: &App) {
     let targets = app.all_targets();
     let rows = targets.iter().map(|d| {
         let configured = h.domains.iter().any(|c| c.url == d.url);
+        let ignored = crate::ignore::reason(d, &h.ignore, &app.ignore_list);
         Row::new(vec![
             Cell::from(d.url.clone()),
             Cell::from(d.container.clone()).fg(Color::Gray),
-            if !configured {
+            if let Some(r) = ignored {
+                Cell::from(format!("ignored ({})", r.label())).dark_gray()
+            } else if !configured {
                 Cell::from("200 auto").fg(ACCENT)
             } else if d.expected_status == 200 {
                 Cell::from("200").dark_gray()
@@ -1181,9 +1226,9 @@ fn config(f: &mut Frame, area: Rect, app: &App) {
     let table = Table::new(
         rows,
         [
-            Constraint::Percentage(55),
-            Constraint::Percentage(30),
-            Constraint::Length(9),
+            Constraint::Percentage(50),
+            Constraint::Percentage(28),
+            Constraint::Length(19),
         ],
     )
     .header(header(&["Domain", "Container", "Expects"]))

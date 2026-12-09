@@ -13,6 +13,7 @@ mod discovery;
 mod docker;
 mod email;
 mod host;
+mod ignore;
 mod metrics;
 mod monitor;
 mod report;
@@ -151,6 +152,7 @@ async fn serve(settings: config::Settings) -> Result<()> {
 /// `buoy discover`: show what auto-discovery finds and how to use it.
 async fn discover(settings: config::Settings) -> Result<()> {
     let d = discovery::discover(&settings).await;
+    let ignore_list = ignore::IgnoreStore::new(&settings.health_check.ignore_path).load();
     for n in &d.notes {
         println!("  · {n}");
     }
@@ -185,8 +187,15 @@ async fn discover(settings: config::Settings) -> Result<()> {
     println!("\nFound {} URL(s):\n", d.found.len());
     println!("  {:<w$}  {:<cw$}  Source", "URL", "Container");
     for f in &d.found {
+        let target = config::DomainTarget {
+            url: f.url.clone(),
+            container: f.container.clone(),
+            ..Default::default()
+        };
         let mark = if discovery::host_of(&f.url).is_some_and(|h| configured.contains(&h)) {
             "  (already configured)"
+        } else if ignore::reason(&target, &settings.health_check.ignore, &ignore_list).is_some() {
+            "  (ignored)"
         } else {
             ""
         };
@@ -204,7 +213,7 @@ async fn discover(settings: config::Settings) -> Result<()> {
         .collect();
     println!("\nCheck them automatically (new sites are picked up on every run):");
     println!(
-        "  Discovery__Enabled=true          (skip some with Discovery__Exclude__0=*.staging.example.com)"
+        "  Discovery__Enabled=true          (skip some with HealthCheck__Ignore__0=*.staging.example.com, or press i in the UI)"
     );
     if !new.is_empty() {
         println!("\nOr add them to HealthCheck.Domains in buoy.json:");

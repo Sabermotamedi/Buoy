@@ -1,12 +1,14 @@
 //! UI state, background data tasks and key handling.
 
 use crate::checker::{CheckResult, Checker};
+use crate::config::DomainTarget;
 use crate::config::Settings;
 use crate::docker::{ContainerUsage, DockerStatsReader};
 use crate::email::EmailSender;
 use crate::host::{HostMetricsReader, HostSnapshot};
+use crate::ignore::{IgnoreList, IgnoreStore, Reason};
 use crate::metrics::{MetricsHistory, MetricsStore};
-use crate::report::{Report, ReportStore};
+use crate::report::{DomainStatus, Report, ReportStore};
 use crate::templates;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::time::{Duration, Instant};
@@ -21,6 +23,15 @@ pub const TABS: [&str; 6] = [
     "Config",
 ];
 pub const TREND_LEN: usize = 120;
+
+/// One line of the Domains tab: an active site (with its last result), or an ignored one.
+#[derive(Debug, Clone)]
+pub struct DomainRow {
+    pub url: String,
+    pub container: String,
+    pub status: Option<DomainStatus>,
+    pub ignored: Option<Reason>,
+}
 
 pub enum Msg {
     Host(HostSnapshot),
@@ -54,6 +65,13 @@ pub struct App {
 
     pub history_hours: i64,
 
+    pub ignore_store: IgnoreStore,
+    pub ignore_list: IgnoreList,
+    pub domain_sel: usize,
+    pub container_sel: usize,
+    /// Short message in the footer (e.g. "Ignored …"), shown for a few seconds.
+    pub notice: Option<(String, Instant)>,
+
     pub email_input: String,
     pub email_editing: bool,
     pub email_sample: bool,
@@ -68,6 +86,8 @@ impl App {
         let report_store = ReportStore::new(&settings.health_check.report_path);
         let metrics_store = MetricsStore::new(&settings.monitoring.history_path);
         let report = report_store.load();
+        let ignore_store = IgnoreStore::new(&settings.health_check.ignore_path);
+        let ignore_list = ignore_store.load();
         let history = metrics_store.load();
 
         // Seed the live trends with recent history so sparklines are not empty at start.
@@ -98,6 +118,11 @@ impl App {
             manual: None,
             manual_targets: vec![],
             history_hours: 1,
+            ignore_store,
+            ignore_list,
+            domain_sel: 0,
+            container_sel: 0,
+            notice: None,
             email_input,
             email_editing: false,
             email_sample: false,
@@ -170,6 +195,7 @@ impl App {
         if self.last_disk_reload.elapsed() >= Duration::from_secs(5) {
             self.report = self.report_store.load();
             self.history = self.metrics_store.load();
+            self.ignore_list = self.ignore_store.load();
             self.last_disk_reload = Instant::now();
         }
     }
@@ -205,6 +231,20 @@ impl App {
     fn on_tab_key(&mut self, code: KeyCode) {
         match (self.tab, code) {
             (0, KeyCode::Char('r')) => self.run_checks(),
+            (0, KeyCode::Down | KeyCode::Char('j')) => {
+                self.domain_sel = step(self.domain_sel, 1, self.domain_rows().len())
+            }
+            (0, KeyCode::Up | KeyCode::Char('k')) => {
+                self.domain_sel = step(self.domain_sel, -1, self.domain_rows().len())
+            }
+            (0, KeyCode::Char('i' | ' ')) if self.manual.is_none() => self.toggle_domain(),
+            (2, KeyCode::Down | KeyCode::Char('j')) => {
+                self.container_sel = step(self.container_sel, 1, self.sorted_containers().len())
+            }
+            (2, KeyCode::Up | KeyCode::Char('k')) => {
+                self.container_sel = step(self.container_sel, -1, self.sorted_containers().len())
+            }
+            (2, KeyCode::Char('i' | ' ')) => self.toggle_container(),
             (3, KeyCode::Char('h')) => {
                 self.history_hours = match self.history_hours {
                     1 => 6,
@@ -220,7 +260,12 @@ impl App {
     }
 
     fn run_checks(&mut self) {
-        let domains = self.all_targets();
+        let ignore = &self.settings.health_check.ignore;
+        let domains: Vec<DomainTarget> = self
+            .all_targets()
+            .into_iter()
+            .filter(|d| crate::ignore::reason(d, ignore, &self.ignore_list).is_none())
+            .collect();
         self.manual_targets = domains.clone();
         self.manual = Some(vec![None; domains.len()]);
         let checker = match Checker::new(&self.settings.health_check) {
@@ -238,18 +283,135 @@ impl App {
     }
 
     /// Configured domains plus discovered ones the monitor has checked (they are in the report).
-    pub fn all_targets(&self) -> Vec<crate::config::DomainTarget> {
+    /// Configured sites plus discovered and ignored ones the monitor reported.
+    pub fn all_targets(&self) -> Vec<DomainTarget> {
         let mut out = self.settings.health_check.domains.clone();
-        for d in &self.report.domains {
-            if !out.iter().any(|t| t.url == d.url) {
-                out.push(crate::config::DomainTarget {
-                    url: d.url.clone(),
-                    container: d.container.clone(),
+        let more = self
+            .report
+            .domains
+            .iter()
+            .map(|d| (&d.url, &d.container))
+            .chain(self.report.ignored.iter().map(|d| (&d.url, &d.container)));
+        for (url, container) in more {
+            if !out.iter().any(|t| &t.url == url) {
+                out.push(DomainTarget {
+                    url: url.clone(),
+                    container: container.clone(),
                     ..Default::default()
                 });
             }
         }
         out
+    }
+
+    /// Rows of the Domains tab: down first, then up, then waiting, then ignored.
+    pub fn domain_rows(&self) -> Vec<DomainRow> {
+        let ignore = &self.settings.health_check.ignore;
+        let mut rows: Vec<DomainRow> = self
+            .all_targets()
+            .into_iter()
+            .map(|d| DomainRow {
+                ignored: crate::ignore::reason(&d, ignore, &self.ignore_list),
+                status: self.report.domains.iter().find(|s| s.url == d.url).cloned(),
+                url: d.url,
+                container: d.container,
+            })
+            .collect();
+        let rank = |r: &DomainRow| match (&r.ignored, &r.status) {
+            (Some(_), _) => 3,
+            (None, None) => 2,
+            (None, Some(s)) if s.healthy => 1,
+            _ => 0,
+        };
+        rows.sort_by(|a, b| rank(a).cmp(&rank(b)).then(a.url.cmp(&b.url)));
+        rows
+    }
+
+    /// Containers in the order shown in the Containers tab.
+    pub fn sorted_containers(&self) -> Vec<&ContainerUsage> {
+        let mut list: Vec<&ContainerUsage> = match &self.containers {
+            Some(Ok(l)) => l.iter().collect(),
+            _ => vec![],
+        };
+        list.sort_by(|a, b| {
+            b.running()
+                .cmp(&a.running())
+                .then(b.mem_used.cmp(&a.mem_used))
+                .then(a.name.cmp(&b.name))
+        });
+        list
+    }
+
+    pub fn container_ignored(&self, name: &str) -> Option<Reason> {
+        if crate::ignore::container_ignored_by_config(name, &self.settings.health_check.ignore) {
+            Some(Reason::Config)
+        } else if self.ignore_list.containers.iter().any(|c| c == name) {
+            Some(Reason::Container)
+        } else {
+            None
+        }
+    }
+
+    fn say(&mut self, text: String) {
+        self.notice = Some((text, Instant::now()));
+    }
+
+    fn toggle_domain(&mut self) {
+        let rows = self.domain_rows();
+        let Some(row) = rows.get(self.domain_sel.min(rows.len().saturating_sub(1))) else {
+            return;
+        };
+        match row.ignored {
+            Some(Reason::Config) => self.say(format!(
+                "{} is ignored in the config (HealthCheck.Ignore) - change it there",
+                row.url
+            )),
+            Some(Reason::Container) => self.say(format!(
+                "{} is ignored with its container '{}' - press i on it in tab 3",
+                row.url, row.container
+            )),
+            _ => match self.ignore_store.toggle_url(&row.url) {
+                Ok(true) => self.say(format!(
+                    "Ignored {} - not checked from the next run",
+                    row.url
+                )),
+                Ok(false) => self.say(format!("{} is checked again from the next run", row.url)),
+                Err(e) => self.say(format!(
+                    "Cannot save {}: {e}",
+                    self.ignore_store.path.display()
+                )),
+            },
+        }
+        self.ignore_list = self.ignore_store.load();
+    }
+
+    fn toggle_container(&mut self) {
+        let Some(name) = self
+            .sorted_containers()
+            .get(self.container_sel)
+            .map(|c| c.name.clone())
+        else {
+            return;
+        };
+        if self.container_ignored(&name) == Some(Reason::Config) {
+            self.say(format!(
+                "'{name}' is ignored in the config (HealthCheck.Ignore) - change it there"
+            ));
+            return;
+        }
+        match self.ignore_store.toggle_container(&name) {
+            Ok(true) => self.say(format!(
+                "Ignored the sites of '{name}' - not checked from the next run"
+            )),
+            Ok(false) => self.say(format!(
+                "Sites of '{name}' are checked again from the next run"
+            )),
+            Err(e) => self.say(format!(
+                "Cannot save {}: {e}",
+                self.ignore_store.path.display()
+            )),
+        }
+        self.ignore_list = self.ignore_store.load();
     }
 
     pub fn recipients(&self) -> Vec<String> {
@@ -306,5 +468,72 @@ fn push(v: &mut Vec<f64>, value: f64) {
 pub fn drain(app: &mut App, rx: &mut UnboundedReceiver<Msg>) {
     while let Ok(msg) = rx.try_recv() {
         app.handle(msg);
+    }
+}
+
+fn step(sel: usize, delta: i64, len: usize) -> usize {
+    if len == 0 {
+        0
+    } else {
+        (sel as i64 + delta).clamp(0, len as i64 - 1) as usize
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crossterm::event::KeyEvent;
+
+    fn key(c: char) -> KeyEvent {
+        KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)
+    }
+
+    #[test]
+    fn i_key_ignores_selected_site_and_container() {
+        let dir = std::env::temp_dir().join(format!("buoy-ui-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut settings = Settings::default();
+        settings.health_check.report_path = dir.join("report.json").to_string_lossy().into();
+        settings.health_check.ignore_path = dir.join("ignored.json").to_string_lossy().into();
+        settings.health_check.ignore = vec!["*.staging.example.com".into()];
+        settings.health_check.domains = ["https://a.example.com", "https://b.staging.example.com"]
+            .iter()
+            .map(|u| DomainTarget {
+                url: u.to_string(),
+                container: "web".into(),
+                ..Default::default()
+            })
+            .collect();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut app = App::new(settings, tx);
+
+        // Row 0 = a.example.com (waiting), row 1 = staging (ignored by config).
+        app.on_key(key('i'));
+        assert_eq!(app.ignore_list.urls, ["https://a.example.com"]);
+        app.on_key(key('j'));
+        app.on_key(key('i'));
+        assert!(
+            app.notice
+                .as_ref()
+                .unwrap()
+                .0
+                .contains("ignored in the config")
+        );
+        assert_eq!(app.ignore_list.urls.len(), 1);
+        app.on_key(key('k'));
+        app.on_key(key('i'));
+        assert!(app.ignore_list.urls.is_empty());
+
+        // Containers tab: ignore the sites of "web".
+        app.containers = Some(Ok(vec![ContainerUsage {
+            name: "web".into(),
+            state: "running".into(),
+            ..Default::default()
+        }]));
+        app.on_key(key('3'));
+        app.on_key(key('i'));
+        assert_eq!(app.ignore_list.containers, ["web"]);
+        assert_eq!(app.domain_rows()[0].ignored, Some(Reason::Container));
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
