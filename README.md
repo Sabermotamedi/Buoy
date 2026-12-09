@@ -11,14 +11,7 @@ comes back), and watches your server and Docker containers — with an `htop`-st
 - **Terminal UI** over SSH — no web port, no login page, nothing exposed
 - **No database, no runtime:** state is two small JSON files; TLS roots and time zones are compiled in
 
-```
- ⚓ Buoy   1 Domains │ 2 VPS live │ 3 Containers │ 4 History │ 5 Email │ 6 Config
-┌ Usage ─────────────────────────────┐┌ Trend (recent) ───────────────────────┐
-│CPU   ███             5.1%          ││CPU  ▁▁▂▁▁▃▂▁▁▁▁▂▁▁                     │
-│RAM   ██████████     39.5%  1.2 GB  ││RAM  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄                     │
-│Disk  ████████████   58.2%  21 GB   ││Net↓ █▅  ▂ ▄                            │
-└────────────────────────────────────┘└───────────────────────────────────────┘
-```
+![Buoy terminal UI: containers](docs/screenshots/containers.png)
 
 ## Quick start
 
@@ -61,6 +54,12 @@ Tip — open the UI like `htop`: `alias buoy='docker exec -it buoy buoy ui'`
 | `h` | History: switch range 1 h / 6 h / 24 h |
 | `e` / `s` / `Enter` | Email: edit recipients / switch simple test ↔ sample outage alert / send |
 | `q` | quit |
+
+| Domains | History |
+|---|---|
+| ![Domains tab](docs/screenshots/domains.png) | ![History tab](docs/screenshots/history.png) |
+| **Containers** | **Config** |
+| ![Containers tab](docs/screenshots/containers.png) | ![Config tab](docs/screenshots/config.png) |
 
 Tabs: **Domains** (status, response, since when, recent alerts) · **VPS live** (gauges, trends, top containers) ·
 **Containers** (all containers, health, linked domain status, CPU, memory, net, disk I/O, PIDs) ·
