@@ -11,9 +11,13 @@ comes back), and watches your server and Docker containers — with an `htop`-st
 - **Terminal UI** over SSH — no web port, no login page, nothing exposed
 - **No database, no runtime:** state is two small JSON files; TLS roots and time zones are compiled in
 
-![Buoy terminal UI: containers](docs/screenshots/containers.png)
+![Buoy terminal UI: containers](https://raw.githubusercontent.com/Sabermotamedi/Buoy/main/docs/screenshots/containers.png)
 
 ## Quick start
+
+📖 **New here? Read the full [User Guide](https://github.com/Sabermotamedi/Buoy/blob/main/docs/GUIDE.md)** — install, configure websites and email, server
+monitoring, the terminal UI, updates and troubleshooting.
+
 
 Website checks only (no config file needed):
 
@@ -57,9 +61,9 @@ Tip — open the UI like `htop`: `alias buoy='docker exec -it buoy buoy ui'`
 
 | Domains | History |
 |---|---|
-| ![Domains tab](docs/screenshots/domains.png) | ![History tab](docs/screenshots/history.png) |
+| ![Domains tab](https://raw.githubusercontent.com/Sabermotamedi/Buoy/main/docs/screenshots/domains.png) | ![History tab](https://raw.githubusercontent.com/Sabermotamedi/Buoy/main/docs/screenshots/history.png) |
 | **Containers** | **Config** |
-| ![Containers tab](docs/screenshots/containers.png) | ![Config tab](docs/screenshots/config.png) |
+| ![Containers tab](https://raw.githubusercontent.com/Sabermotamedi/Buoy/main/docs/screenshots/containers.png) | ![Config tab](https://raw.githubusercontent.com/Sabermotamedi/Buoy/main/docs/screenshots/config.png) |
 
 Tabs: **Domains** (status, response, since when, recent alerts) · **VPS live** (gauges, trends, top containers) ·
 **Containers** (all containers, health, linked domain status, CPU, memory, net, disk I/O, PIDs) ·
@@ -134,6 +138,11 @@ auto-restart, multi-server mesh).
 cargo build --release          # target/release/buoy
 docker build -t buoy .
 ```
+
+## Documentation
+
+- [User Guide](https://github.com/Sabermotamedi/Buoy/blob/main/docs/GUIDE.md) — step-by-step setup and configuration
+- [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
 
 ## License
 
