@@ -1,0 +1,54 @@
+# GitHub Actions: deploy Buoy to your VPS. Copy to .github/workflows/deploy-buoy.yml in YOUR repo
+# (the one that holds your docker-compose.yml + buoy.json, e.g. in a buoy/ folder).
+#
+# Repository secrets:
+#   VPS_HOST, VPS_USER, VPS_SSH_KEY (private key whose public key is in the server's authorized_keys)
+#   EMAIL_USERNAME, EMAIL_PASSWORD  (SMTP login, optional)
+# The VPS user must be able to run docker (member of the docker group).
+
+name: Deploy Buoy
+
+on:
+  push:
+    branches: [main]
+    paths: ['buoy/**', '.github/workflows/deploy-buoy.yml']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Buoy image tag (latest, 0.2.1, ...)'
+        default: latest
+
+env:
+  DEPLOY_DIR: /opt/buoy   # where Buoy lives on the server
+  SOURCE_DIR: buoy        # folder in this repo with docker-compose.yml, buoy.json, deploy.sh
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: SSH key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Copy files
+        run: |
+          ssh "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" "mkdir -p $DEPLOY_DIR"
+          scp "$SOURCE_DIR/docker-compose.yml" "$SOURCE_DIR/buoy.json" "$SOURCE_DIR/deploy.sh" \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:$DEPLOY_DIR/"
+
+      - name: Deploy
+        env:
+          EMAIL_USERNAME: ${{ secrets.EMAIL_USERNAME }}
+          EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
+          BUOY_TAG: ${{ inputs.tag || 'latest' }}
+        # Secrets go over stdin, not the command line (any characters, not visible in `ps`).
+        run: |
+          printf '%s\n%s\n' "$EMAIL_USERNAME" "$EMAIL_PASSWORD" | \
+            ssh "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+            "read -r EMAIL_USERNAME; read -r EMAIL_PASSWORD; export EMAIL_USERNAME EMAIL_PASSWORD; \
+             DEPLOY_DIR='$DEPLOY_DIR' BUOY_TAG='$BUOY_TAG' bash '$DEPLOY_DIR/deploy.sh'"

@@ -1,0 +1,111 @@
+{
+  "App": {
+    "Name": "IJARY Buoy",
+    "TimeZone": "UTC"
+  },
+  "HealthCheck": {
+    "IntervalSeconds": 7200,
+    "TimeoutSeconds": 15,
+    "FollowRedirects": true,
+    "Domains": [
+      {
+        "Url": "https://anisheravi.com",
+        "Container": "anis-website"
+      },
+      {
+        "Url": "https://www.anisheravi.com",
+        "Container": "anis-website"
+      },
+      {
+        "Url": "https://sabermotamedi.com",
+        "Container": "saber-motamedi-site-web"
+      },
+      {
+        "Url": "https://www.sabermotamedi.com",
+        "Container": "saber-motamedi-site-web"
+      },
+      {
+        "Url": "https://hormuznetwork.com",
+        "Container": "hormuz-network"
+      },
+      {
+        "Url": "https://www.hormuznetwork.com",
+        "Container": "hormuz-network"
+      },
+      {
+        "Url": "https://applyladder.com",
+        "Container": "tapinti-site"
+      },
+      {
+        "Url": "https://www.applyladder.com",
+        "Container": "tapinti-site"
+      },
+      {
+        "Url": "https://app.applyladder.com",
+        "Container": "jobhunter-ui-1"
+      },
+      {
+        "Url": "https://api.applyladder.com",
+        "Container": "jobhunter-backend-1",
+        "ExpectedStatus": 404
+      },
+      {
+        "Url": "https://cms.applyladder.com",
+        "Container": "tapinti-cms"
+      },
+      {
+        "Url": "https://baythisab.com",
+        "Container": "baythisab-web"
+      },
+      {
+        "Url": "https://www.baythisab.com",
+        "Container": "baythisab-web"
+      },
+      {
+        "Url": "https://app.baythisab.com",
+        "Container": "baythisab-ui"
+      },
+      {
+        "Url": "https://api.baythisab.com/health",
+        "Container": "bookbayt-api"
+      },
+      {
+        "Url": "https://ijary.com",
+        "Container": "ijary-site"
+      },
+      {
+        "Url": "https://www.ijary.com",
+        "Container": "ijary-site"
+      },
+      {
+        "Url": "https://office.ijary.com",
+        "Container": "officeui"
+      },
+      {
+        "Url": "https://caroffice-api.ijary.com",
+        "Container": "ijary-app"
+      },
+      {
+        "Url": "https://pgadmin.ijary.com",
+        "Container": "northtech_pgadmin"
+      }
+    ],
+    "Recipients": [
+      "sabermotamed@gmail.com"
+    ]
+  },
+  "EmailSender": {
+    "Host": "email-smtp.eu-central-1.amazonaws.com",
+    "Port": 587,
+    "EnableSSL": true,
+    "UserName": "",
+    "Password": "",
+    "FromEmail": "no-reply@ijary.com",
+    "FromName": "IJARY Buoy"
+  },
+  "Monitoring": {
+    "Enabled": true,
+    "SampleSeconds": 60,
+    "HistoryHours": 24
+  }
+}

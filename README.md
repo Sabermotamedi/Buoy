@@ -103,6 +103,7 @@ chmod 600 .env
 | Amazon SES | `email-smtp.<region>.amazonaws.com` | SES SMTP credentials |
 | Mailgun | `smtp.mailgun.org` | SMTP user + password |
 | Brevo | `smtp-relay.brevo.com` | SMTP login + SMTP key |
+| Resend | `smtp.resend.com` (port 587) | `resend` + API key |
 
 **4. Check and start:**
 
@@ -117,6 +118,9 @@ docker logs buoy                            # first check results
 Prefer a JSON config file? See [`examples/docker-compose.yml`](examples/docker-compose.yml) +
 [`examples/buoy.json`](examples/buoy.json). Every option is explained in the
 [User Guide](https://github.com/Sabermotamedi/Buoy/blob/main/docs/GUIDE.md).
+
+Deploying to a VPS (by hand or with GitHub Actions)? See [`examples/vps/`](examples/vps/): compose file,
+config, deploy script, workflow and a `buoy` command for the UI.
 
 Tip — open the UI like `htop`: `alias buoy='docker exec -it buoy buoy ui'`
 

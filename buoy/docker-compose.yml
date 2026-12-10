@@ -1,0 +1,31 @@
+# Buoy on the ijary VPS: website checks + email alerts + server and container monitoring.
+# Deployed by .github/workflows/deploy-buoy.yml to /opt/ijary/buoy.
+#
+# Terminal UI (over SSH):  docker exec -it buoy buoy ui
+
+name: buoy
+
+services:
+  buoy:
+    image: sabermm/buoy:${BUOY_TAG:-latest}
+    container_name: buoy
+    restart: unless-stopped
+    labels:
+      logging: promtail
+    env_file:
+      - path: .env          # EmailSender__UserName / EmailSender__Password (written by deploy.sh)
+        required: false
+    volumes:
+      - ./buoy.json:/config/buoy.json:ro
+      - ./data:/data
+      # Server monitoring + auto-discovery (read-only)
+      - /proc:/host/proc:ro
+      - /:/host/root:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - monitoring-network
+
+networks:
+  monitoring-network:
+    external: true
+    name: monitoring-network
