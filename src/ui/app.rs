@@ -318,9 +318,11 @@ impl App {
             .chain(self.report.ignored.iter().map(|d| (&d.url, &d.container)));
         for (url, container) in more {
             if !out.iter().any(|t| &t.url == url) {
+                // Not configured, so the monitor got it from discovery: served by this server.
                 out.push(DomainTarget {
                     url: url.clone(),
                     container: container.clone(),
+                    local: true,
                     ..Default::default()
                 });
             }

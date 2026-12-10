@@ -227,6 +227,11 @@ Discovery__NginxPaths__0=/srv/proxy/nginx
 Discovery__CaddyPaths__0=/srv/caddy/Caddyfile
 ```
 
+> Many VPS providers drop traffic from a server to its own public IP (hairpin NAT), so a check from the
+> server itself times out although the site works. For discovered sites Buoy handles this by itself: when
+> the public address cannot be connected to, it checks the site against this server directly (same name,
+> certificate and `Host` header) and shows the answer with "(via this server)". No `extra_hosts` needed.
+
 > Discovered URLs are expected to answer `200`. For a site that normally answers something else, add it to
 > `HealthCheck.Domains` with its `ExpectedStatus` (or ignore it).
 
@@ -505,6 +510,7 @@ goes down.
 | Test email works but goes to spam | Send from an address of a domain you own and set SPF/DKIM for it with your provider. |
 | `buoy discover` finds nothing | Mount `/:/host/root:ro` and the Docker socket. If nginx/Caddy configs are not in `/etc`, set `Discovery__NginxPaths__0` / `Discovery__CaddyPaths__0`. |
 | `Server monitoring off: /host/proc/stat not found` | The `/proc:/host/proc:ro` mount is missing. |
+| Own sites show `Timeout` but work from outside | Hairpin NAT. Discovered sites are retried via this server automatically; for sites only in `HealthCheck.Domains` that discovery does not find, add `extra_hosts: ["site.example.com:host-gateway"]` to the Buoy service. |
 | Containers tab is empty | The Docker socket mount is missing. |
 | Disk shows 0 or the wrong disk | The `/:/host/root:ro` mount is missing. |
 | A URL is DOWN with `failed to lookup address` | DNS: the name does not exist or the server cannot resolve it. Test with `curl -I <url>` on the server. |

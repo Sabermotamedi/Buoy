@@ -1,6 +1,12 @@
 # Changelog
 
-## [0.2.0] — Unreleased
+## [0.2.1] — 2026-12-10
+
+- Sites served by this server that cannot be reached through their public IP from the server itself
+  (hairpin NAT, shows as a timeout) are checked against the server directly, automatically; the result
+  says "(via this server)"
+
+## [0.2.0] — 2026-12-09
 
 - Auto-discovery of URLs: nginx `server_name`, Caddyfile sites, Traefik router rules, nginx-proxy
   `VIRTUAL_HOST` / `LETSENCRYPT_HOST` and caddy-docker-proxy labels, with the container behind each site

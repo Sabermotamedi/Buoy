@@ -79,6 +79,10 @@ pub struct DomainTarget {
     pub container: String,
     /// Status code that counts as healthy.
     pub expected_status: u16,
+    /// Served by this server (found by discovery): if the public address cannot be reached from here
+    /// (hairpin NAT), the check is retried against this server directly. Not part of the config file.
+    #[serde(skip)]
+    pub local: bool,
 }
 
 impl Default for DomainTarget {
@@ -87,6 +91,7 @@ impl Default for DomainTarget {
             url: String::new(),
             container: String::new(),
             expected_status: 200,
+            local: false,
         }
     }
 }

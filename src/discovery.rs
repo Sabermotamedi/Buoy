@@ -273,12 +273,21 @@ pub fn has_source(s: &Settings) -> bool {
 /// (so a configured `https://api.x.com/health` replaces a discovered `https://api.x.com`).
 pub fn merge(configured: &[DomainTarget], found: &[Found]) -> Vec<DomainTarget> {
     let hosts: HashSet<String> = configured.iter().filter_map(|d| host_of(&d.url)).collect();
-    let mut out = configured.to_vec();
+    let found_hosts: HashSet<String> = found.iter().filter_map(|f| host_of(&f.url)).collect();
+    // A configured URL whose host was also discovered is served by this server too.
+    let mut out: Vec<DomainTarget> = configured
+        .iter()
+        .map(|d| DomainTarget {
+            local: d.local || host_of(&d.url).is_some_and(|h| found_hosts.contains(&h)),
+            ..d.clone()
+        })
+        .collect();
     for f in found {
         if host_of(&f.url).is_some_and(|h| !hosts.contains(&h)) {
             out.push(DomainTarget {
                 url: f.url.clone(),
                 container: f.container.clone(),
+                local: true,
                 ..Default::default()
             });
         }
@@ -906,14 +915,19 @@ mod tests {
                 source: "x".into(),
             },
         ];
-        let urls: Vec<String> = merge(&configured, &found)
-            .into_iter()
-            .map(|d| d.url)
-            .collect();
+        let merged = merge(&configured, &found);
+        let urls: Vec<&str> = merged.iter().map(|d| d.url.as_str()).collect();
         assert_eq!(
             urls,
             ["https://api.example.com/health", "https://example.com"]
         );
+        // Both hosts were discovered, so both are served by this server.
+        assert!(merged.iter().all(|d| d.local));
+        let other = vec![DomainTarget {
+            url: "https://elsewhere.example.org".into(),
+            ..Default::default()
+        }];
+        assert!(!merge(&other, &found)[0].local);
     }
 
     #[test]
