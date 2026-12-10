@@ -226,7 +226,7 @@ docker build -t buoy .
 ## Documentation
 
 - [User Guide](https://github.com/Sabermotamedi/Buoy/blob/main/docs/GUIDE.md) — step-by-step setup and configuration
-- [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+- [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md)
 
 ## License
 

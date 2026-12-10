@@ -4,12 +4,14 @@ What makes Buoy different from Gatus, Uptime Kuma, Beszel or Glances:
 **one tiny binary** that watches your sites *and* your server, **explains** why something broke,
 and can **fix** it — with an htop-style terminal UI instead of a web dashboard.
 
-## v0.1 — General & published  *(see [PLAN.md](PLAN.md))*
+## v0.1 — General & published ✅  *(released 0.1.0, see [PLAN.md](PLAN.md))*
 - Domain checks, email alerts, VPS + container metrics, terminal UI
 - Fully configurable (file or env only), Docker Hub multi-arch image
 
-## v0.2 — Zero config & better alerts
+## v0.2 — Zero config & better alerts  *(0.2.0 and 0.2.1 released)*
 - [x] Auto-discover sites from nginx / Caddy configs and Traefik, nginx-proxy, Caddy Docker labels (`buoy discover`, `Discovery.Enabled`)
+- [x] Ignore sites: `HealthCheck.Ignore` patterns and the `i` key in the UI (`data/ignored.json`)
+- [x] Sites on this server that time out through their public IP (hairpin NAT) are checked via the server directly
 - [ ] Alert channels: generic webhook, Slack, Discord, Telegram (each optional)
 - [ ] Confirm failures: alert only after N failed checks in a row (no false alarms from one blip)
 - [ ] Per-domain options: method, headers, "body must contain", custom timeout
@@ -36,5 +38,6 @@ and can **fix** it — with an htop-style terminal UI instead of a web dashboard
 ## Ongoing
 - [ ] Run as non-root by default (documented `docker` group for socket access)
 - [ ] Standalone binaries on GitHub Releases (amd64 / arm64)
-- [ ] Screenshots / demo GIF in README
+- [x] Screenshots in README
+- [ ] Demo GIF in README
 - [ ] Integration tests with a fake SMTP server

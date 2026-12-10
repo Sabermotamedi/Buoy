@@ -56,11 +56,11 @@ Later features are in [ROADMAP.md](ROADMAP.md).
 - [x] Unit tests: config overrides + validation, state-change/alert logic, templates contain no project data
 - [ ] Integration test in CI (image against a local HTTP server + fake SMTP) — moved to ROADMAP; done manually for v0.1.0
 
-### Step 8 — Release v0.1.0
+### Step 8 ✅ — Release v0.1.0
 - [x] Verify locally: clippy, 9 unit tests, image 8.2 MB, ~2 MB RAM; env-only, example-config, invalid-config,
       bad-time-zone and nothing-to-do runs; UI snapshot
 - [x] Push `main`
-- [ ] Tag `v0.1.0` once `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` secrets are set
+- [x] Tag `v0.1.0` (Docker Hub secrets set)
 
 ## Decisions
 
