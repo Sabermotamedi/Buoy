@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.3.1] — 2026-12-14
 
 - Discovered sites whose `/` answers 404 (an API without a page there) are also checked at `/health`; a 200
   there counts as up. Path: `HealthCheck.DiscoveredHealthPath` (empty = off). Sites in `HealthCheck.Domains`
