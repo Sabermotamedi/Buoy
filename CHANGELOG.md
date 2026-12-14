@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0] — 2026-12-14
+
+- Usage alerts: email when the server's CPU, RAM or disk usage stays at or above a limit, and again when it
+  recovers. Defaults: 90 % for 5 minutes; change with `Monitoring.CpuAlertPercent`, `MemoryAlertPercent`,
+  `DiskAlertPercent` (`0` = off) and `AlertAfterSeconds`
+- UI: new **Usage alerts** tab (`7`) with the previous usage alerts and the limits; change a limit or the wait
+  there (`e`), used from the next sample without a restart, saved in `data/alert-settings.json`
+
 ## [0.2.1] — 2026-12-10
 
 - Sites served by this server that cannot be reached through their public IP from the server itself

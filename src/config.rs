@@ -140,6 +140,18 @@ pub struct MonitoringOptions {
     pub sample_seconds: u64,
     pub history_hours: i64,
     pub history_path: String,
+    /// Email when host CPU usage stays at or above this percentage (0 = off).
+    pub cpu_alert_percent: u8,
+    /// Email when host RAM usage stays at or above this percentage (0 = off).
+    pub memory_alert_percent: u8,
+    /// Email when host disk usage stays at or above this percentage (0 = off).
+    pub disk_alert_percent: u8,
+    /// Usage must stay above (or, to recover, below) the limit this long before an email is sent.
+    pub alert_after_seconds: u64,
+    /// Usage alerts sent so far (default `<DataDir>/usage-alerts.json`).
+    pub alert_history_path: String,
+    /// Limits changed in the UI (default `<DataDir>/alert-settings.json`); they win over the config.
+    pub alert_settings_path: String,
 }
 
 impl Default for MonitoringOptions {
@@ -152,6 +164,12 @@ impl Default for MonitoringOptions {
             sample_seconds: 60,
             history_hours: 24,
             history_path: String::new(),
+            cpu_alert_percent: 90,
+            memory_alert_percent: 90,
+            disk_alert_percent: 90,
+            alert_after_seconds: 300,
+            alert_history_path: String::new(),
+            alert_settings_path: String::new(),
         }
     }
 }
@@ -267,6 +285,19 @@ pub fn load() -> Result<Settings> {
             data_dir.join("metrics.json").to_string_lossy().into_owned();
     }
 
+    if settings.monitoring.alert_history_path.trim().is_empty() {
+        settings.monitoring.alert_history_path = data_dir
+            .join("usage-alerts.json")
+            .to_string_lossy()
+            .into_owned();
+    }
+    if settings.monitoring.alert_settings_path.trim().is_empty() {
+        settings.monitoring.alert_settings_path = data_dir
+            .join("alert-settings.json")
+            .to_string_lossy()
+            .into_owned();
+    }
+
     validate(&settings)?;
     let tz: chrono_tz::Tz = settings.app.time_zone.parse().map_err(|_| {
         anyhow::anyhow!(
@@ -310,6 +341,15 @@ pub fn validate(s: &Settings) -> Result<()> {
     }
     if s.monitoring.sample_seconds == 0 {
         errors.push("Monitoring.SampleSeconds must be > 0".into());
+    }
+    for (key, value) in [
+        ("CpuAlertPercent", s.monitoring.cpu_alert_percent),
+        ("MemoryAlertPercent", s.monitoring.memory_alert_percent),
+        ("DiskAlertPercent", s.monitoring.disk_alert_percent),
+    ] {
+        if value > 100 {
+            errors.push(format!("Monitoring.{key} {value} must be 0-100 (0 = off)"));
+        }
     }
     if !s.health_check.recipients.is_empty() && s.email_sender.host.trim().is_empty() {
         errors.push("HealthCheck.Recipients is set but EmailSender.Host is empty".into());
@@ -456,6 +496,39 @@ mod tests {
         assert!(!s.email_enabled(), "no recipients -> log only");
         s.health_check.recipients.push("ops@example.com".into());
         assert!(s.email_enabled());
+    }
+
+    #[test]
+    fn usage_alert_limits_have_defaults_and_can_be_set() {
+        let m: MonitoringOptions = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(
+            (
+                m.cpu_alert_percent,
+                m.memory_alert_percent,
+                m.disk_alert_percent
+            ),
+            (90, 90, 90)
+        );
+        assert_eq!(m.alert_after_seconds, 300);
+
+        // Env override on a key that is not in the config file.
+        let mut v = json!({"Monitoring": {"DiskAlertPercent": 85}});
+        apply_override(&mut v, &["Monitoring", "CpuAlertPercent"], "75");
+        apply_override(&mut v, &["monitoring", "diskalertpercent"], "0");
+        let m: MonitoringOptions = serde_json::from_value(v["Monitoring"].clone()).unwrap();
+        assert_eq!(
+            (
+                m.cpu_alert_percent,
+                m.memory_alert_percent,
+                m.disk_alert_percent
+            ),
+            (75, 90, 0)
+        );
+
+        let mut s = Settings::default();
+        s.monitoring.memory_alert_percent = 101;
+        let err = validate(&s).unwrap_err().to_string();
+        assert!(err.contains("Monitoring.MemoryAlertPercent 101 must be 0-100"));
     }
 
     #[test]

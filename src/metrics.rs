@@ -1,9 +1,12 @@
 //! Rolling metrics history (`data/metrics.json`, same short keys as the C# version) and the sampler task.
 
-use crate::config::MonitoringOptions;
+use crate::config::Settings;
 use crate::docker::DockerStatsReader;
+use crate::email::EmailSender;
 use crate::host::HostMetricsReader;
 use crate::report::{absolute, write_atomic};
+use crate::templates;
+use crate::usage_alert::{AlertSettingsStore, Usage, UsageAlerter, UsageHistoryStore, limits_text};
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -86,8 +89,10 @@ fn round1(v: f64) -> f64 {
     (v * 10.0).round() / 10.0
 }
 
-/// Samples host + container usage every `SampleSeconds` and keeps `HistoryHours` of history.
-pub async fn run_sampler(opt: MonitoringOptions) {
+/// Samples host + container usage every `SampleSeconds`, keeps `HistoryHours` of history and emails
+/// when CPU, RAM or disk stays above its limit (see `usage_alert.rs`).
+pub async fn run_sampler(settings: Settings) {
+    let opt = &settings.monitoring;
     if !opt.enabled {
         return;
     }
@@ -104,8 +109,19 @@ pub async fn run_sampler(opt: MonitoringOptions) {
         store.path.display()
     );
 
+    let email_enabled = settings.email_enabled();
+    let email = EmailSender::new(settings.email_sender.clone());
+    let recipients = &settings.health_check.recipients;
+    let mut alerter = UsageAlerter::default();
+    let alert_settings = AlertSettingsStore::new(&opt.alert_settings_path);
+    let alert_store = UsageHistoryStore::new(&opt.alert_history_path);
+    let mut alert_history = alert_store.load();
+    let mut limits_logged = String::new();
+    // The last usage alert email failed and is being sent again.
+    let mut retrying = false;
+
     let mut history = store.load();
-    let mut host = HostMetricsReader::new(&opt);
+    let mut host = HostMetricsReader::new(opt);
     let mut docker: Option<DockerStatsReader> = None;
     let mut docker_warned = false;
 
@@ -159,6 +175,47 @@ pub async fn run_sampler(opt: MonitoringOptions) {
                 history.points.retain(|p| p.time >= cutoff);
                 if let Err(e) = store.save(&history) {
                     tracing::error!("Failed to write metrics to {}: {e:#}", store.path.display());
+                }
+
+                // Limits changed in the UI win over the config; re-read for every sample.
+                let limits = alert_settings.load().apply(opt);
+                let text = limits_text(&limits);
+                if text != limits_logged {
+                    tracing::info!("Usage alerts: {text}");
+                    limits_logged = text;
+                }
+                let usage = Usage {
+                    cpu: h.cpu_percent,
+                    memory: h.mem_percent(),
+                    disk: h.disk_percent(),
+                };
+                let changes = alerter.evaluate(usage, &limits, h.time);
+                if changes.is_empty() {
+                    retrying = false;
+                } else {
+                    let subject = templates::usage_alert_subject(&changes, &h.hostname);
+                    let sent = if email_enabled {
+                        let html = templates::usage_alert(&changes, &h.hostname);
+                        match email.send(recipients, &subject, &html).await {
+                            Ok(()) => true,
+                            Err(e) => {
+                                tracing::error!("Failed to send usage alert email: {e:#}");
+                                alerter.undo(&changes); // retried on the next sample
+                                false
+                            }
+                        }
+                    } else {
+                        tracing::warn!("ALERT: {subject} (email not configured, logged only)");
+                        false
+                    };
+                    alert_history.record(&changes, sent, retrying, h.time);
+                    retrying = email_enabled && !sent;
+                    if let Err(e) = alert_store.save(&alert_history) {
+                        tracing::error!(
+                            "Failed to write usage alerts to {}: {e:#}",
+                            alert_store.path.display()
+                        );
+                    }
                 }
             }
             Err(e) => tracing::error!("Failed to sample host metrics: {e:#}"),

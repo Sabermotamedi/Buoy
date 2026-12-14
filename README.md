@@ -9,6 +9,7 @@ comes back), and watches your server and Docker containers — with an `htop`-st
   no need to list every URL (`buoy discover`)
 - **Alerts on change only:** one email when a site goes DOWN, one when it RECOVERS — retried if sending fails
 - **Server monitoring:** CPU, RAM, swap, disk, load, network, plus CPU / memory / network / disk I/O per container
+- **Usage alerts:** email when CPU, RAM or disk stays above a limit (default 90 %), and when it is back to normal
 - **24 h history** with graphs (1 h / 6 h / 24 h)
 - **Terminal UI** over SSH — no web port, no login page, nothing exposed
 - **No database, no runtime:** state is two small JSON files; TLS roots and time zones are compiled in
@@ -128,13 +129,14 @@ Tip — open the UI like `htop`: `alias buoy='docker exec -it buoy buoy ui'`
 
 | Key | Action |
 |---|---|
-| `1`–`6`, `Tab`, `←` `→` | switch tab |
+| `1`–`7`, `Tab`, `←` `→` | switch tab |
 | `↑` `↓` | Domains / Containers: select a row |
 | `i` | Domains: ignore / un-ignore the site · Containers: ignore / un-ignore all sites of the container |
 | `d` | Domains: discover sites now (new ones are checked from the next run) |
 | `r` | Domains: run all checks now (not saved, no email) · `Esc` back |
 | `h` | History: switch range 1 h / 6 h / 24 h |
 | `e` / `s` / `Enter` | Email: edit recipients / switch simple test ↔ sample outage alert / send |
+| `↑` `↓` / `e` / `d` | Usage alerts: select a limit / change it / back to the config value |
 | `q` | quit |
 
 | Domains | History |
@@ -145,7 +147,8 @@ Tip — open the UI like `htop`: `alias buoy='docker exec -it buoy buoy ui'`
 
 Tabs: **Domains** (status, response, since when, recent alerts) · **VPS live** (gauges, trends, top containers) ·
 **Containers** (all containers, health, linked domain status, CPU, memory, net, disk I/O, PIDs) ·
-**History** (CPU/RAM, disk, load, network charts, per-container averages) · **Email** (send a test) · **Config**.
+**History** (CPU/RAM, disk, load, network charts, per-container averages) · **Email** (send a test) · **Config** ·
+**Usage alerts** (limits you can change, previous usage alerts).
 
 ## Configuration
 
@@ -176,6 +179,8 @@ Check what Buoy actually uses (secrets masked): `docker exec buoy buoy check-con
 | `Monitoring.Enabled` | `true` | Server + container monitoring (auto-off when `/proc` is not mounted) |
 | `Monitoring.SampleSeconds` | `60` | Sample interval |
 | `Monitoring.HistoryHours` | `24` | History kept |
+| `Monitoring.CpuAlertPercent` / `MemoryAlertPercent` / `DiskAlertPercent` | `90` | Email when server usage stays at or above this percentage; `0` = off |
+| `Monitoring.AlertAfterSeconds` | `300` | How long usage must stay above the limit before the email is sent |
 | `Monitoring.HostProcPath` / `HostRootPath` | `/proc` / `/` (Docker: `/host/proc` / `/host/root`) | Host paths |
 | `Monitoring.DockerEndpoint` | `unix:///var/run/docker.sock` | Docker API |
 | `Discovery.Enabled` | `true` | Also check sites found automatically (see `buoy discover`) |

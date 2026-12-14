@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buoy — Enterprise and Commercial Plan</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #16202b; --muted: #5b6876; --line: #dde2e8;
+    --accent: #0b6e99; --accent-soft: #e3f1f7; --free: #24693f; --paid: #9a5b00; --ent: #6b3fa0;
+    --warn: #a33a2a; --code: #eef1f4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #10161d; --card: #18212b; --ink: #e6ebf0; --muted: #9aa7b4; --line: #2a3644;
+      --accent: #5bb8de; --accent-soft: #17303d; --free: #6fcf97; --paid: #f0b45a; --ent: #b99be6;
+      --warn: #f08a7a; --code: #212c38;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 40px 20px 80px; }
+  header h1 { font-size: 2.1rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  header p { color: var(--muted); margin: 0; max-width: 70ch; }
+  nav { margin: 24px 0 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+  nav a { font-size: .85rem; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px;
+          color: var(--ink); text-decoration: none; background: var(--card); }
+  nav a:hover { border-color: var(--accent); color: var(--accent); }
+  section { margin-top: 44px; }
+  h2 { font-size: 1.4rem; margin: 0 0 6px; padding-bottom: 8px; border-bottom: 2px solid var(--line); }
+  h2 span { color: var(--accent); margin-right: 8px; }
+  h3 { font-size: 1.05rem; margin: 0 0 6px; }
+  p { margin: 10px 0; max-width: 78ch; }
+  .lead { color: var(--muted); }
+  ul { margin: 8px 0; padding-left: 20px; }
+  li { margin: 4px 0; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: .88em; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-top: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  .card ul { padding-left: 18px; }
+  .key { background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 8px;
+         padding: 12px 16px; margin: 16px 0; }
+  .risk { border-color: var(--warn); }
+  .risk h3 { color: var(--warn); }
+  table { width: 100%; border-collapse: collapse; margin-top: 14px; background: var(--card);
+          border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: .93rem; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--accent-soft); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  .wrap { overflow-x: auto; }
+  .tag { display: inline-block; font-size: .72rem; font-weight: 600; padding: 1px 8px; border-radius: 999px;
+         border: 1px solid currentColor; white-space: nowrap; }
+  .free { color: var(--free); } .paid { color: var(--paid); } .ent { color: var(--ent); }
+  .yes { color: var(--free); font-weight: 700; } .no { color: var(--muted); }
+  /* diagram */
+  .diagram { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px;
+             margin-top: 14px; display: grid; gap: 10px; }
+  .row { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .box { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; text-align: center; font-size: .88rem; }
+  .box b { display: block; font-size: .95rem; }
+  .box small { color: var(--muted); }
+  .box.open { border-color: var(--free); } .box.hub { border-color: var(--accent); background: var(--accent-soft); }
+  .box.ext { border-style: dashed; }
+  .arrow { text-align: center; color: var(--muted); font-size: .82rem; }
+  .layer { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-top: 6px; }
+  /* timeline */
+  .phase { background: var(--card); border: 1px solid var(--line);
+           border-radius: 10px; padding: 14px 18px; margin-top: 12px; }
+  .phase h3 { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .phase .goal { color: var(--muted); margin: 2px 0 6px; }
+  footer { margin-top: 50px; color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); padding-top: 14px; }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>⚓ Buoy — Enterprise and Commercial Plan</h1>
+  <p>How Buoy can grow from one tiny binary for one server into a monitoring system that
+     large companies can run and pay for — without losing what makes it different.
+     This is a plan only. Nothing here is built yet. Draft of 10 December 2026.</p>
+  <nav>
+    <a href="#idea">1 The idea</a>
+    <a href="#today">2 Today</a>
+    <a href="#arch">3 Architecture</a>
+    <a href="#features">4 Features</a>
+    <a href="#third">5 Third-party services</a>
+    <a href="#business">6 Commercial model</a>
+    <a href="#phases">7 Phases</a>
+    <a href="#risks">8 Risks and decisions</a>
+  </nav>
+</header>
+
+<!-- 1 -->
+<section id="idea">
+  <h2><span>1</span>The idea in short</h2>
+  <p>Buoy's promise today is: <b>one tiny binary, no database, a terminal UI</b>. Enterprise scale needs
+     the opposite: central storage, many users, a web dashboard, high availability. These two do not fit in
+     one program, so the plan splits Buoy into two products.</p>
+  <div class="grid">
+    <div class="card">
+      <h3>Buoy Agent <span class="tag free">open source, MIT</span></h3>
+      <p>The binary that exists today. It stays tiny, free and useful alone on one server.
+         It never needs the paid product. This is how people discover Buoy.</p>
+    </div>
+    <div class="card">
+      <h3>Buoy Hub <span class="tag paid">commercial</span></h3>
+      <p>A new, separate server that many agents report to. It stores history, shows a web dashboard,
+         routes alerts to teams and manages users. Self-hosted or run by us as <b>Buoy Cloud</b>.</p>
+    </div>
+  </div>
+  <div class="key">
+    <b>The rule for every decision:</b> anything that one person needs on one server stays in the free agent.
+    Anything that a <i>team</i> or a <i>fleet</i> needs goes into the Hub. People pay when Buoy starts
+    saving a whole team time, not before.
+  </div>
+  <p>What stays unique against Datadog, Grafana Cloud, Uptime Kuma or Better Stack: the smallest agent on the
+     market, alerts that <b>explain</b> the cause, safe <b>auto-fix</b>, and a setup that needs no
+     configuration because sites are discovered automatically.</p>
+</section>
+
+<!-- 2 -->
+<section id="today">
+  <h2><span>2</span>Where Buoy is today</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Strong points</h3>
+      <ul>
+        <li>Static Rust binary, about 8 MB image and 2–3 MB RAM</li>
+        <li>Website checks, server and container metrics, 24 h history</li>
+        <li>Auto-discovery from nginx, Caddy, Traefik and Docker labels</li>
+        <li>Terminal UI, config by file or environment only</li>
+        <li>Multi-arch images on Docker Hub and GHCR</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Gaps for enterprise use</h3>
+      <ul>
+        <li>Email is the only alert channel</li>
+        <li>One server only; no central view of many servers</li>
+        <li>State in local JSON files; history limited to 24 h</li>
+        <li>No users, roles, login or audit trail</li>
+        <li>Runs as root and reads the Docker socket</li>
+        <li>No API, no web dashboard, no Kubernetes support</li>
+        <li>Checks run from inside the server, not from outside</li>
+      </ul>
+    </div>
+  </div>
+  <p class="lead">The open roadmap (v0.2 to v0.5: alert channels, root cause, auto-fix, mesh) stays as it is.
+     This plan starts where v0.5 ends. The v0.5 mesh is the bridge: once agents can talk to each other,
+     talking to a Hub is the same idea.</p>
+</section>
+
+<!-- 3 -->
+<section id="arch">
+  <h2><span>3</span>Target architecture</h2>
+  <div class="diagram">
+    <div class="layer">People and tools</div>
+    <div class="row">
+      <div class="box">Web dashboard</div>
+      <div class="box">Terminal UI<br><small>local or remote</small></div>
+      <div class="box">REST API and CLI</div>
+      <div class="box">Public status pages</div>
+      <div class="box ext">Slack, Teams, PagerDuty, email, SMS</div>
+    </div>
+    <div class="arrow">▲ &nbsp; alerts, reports, queries &nbsp; ▲</div>
+    <div class="layer">Buoy Hub (commercial) — several copies behind a load balancer</div>
+    <div class="row">
+      <div class="box hub"><b>Ingest</b><small>receives agent data</small></div>
+      <div class="box hub"><b>Alert engine</b><small>rules, routing, escalation</small></div>
+      <div class="box hub"><b>Correlation</b><small>root cause, trends</small></div>
+      <div class="box hub"><b>Accounts</b><small>tenants, SSO, roles, audit</small></div>
+    </div>
+    <div class="row">
+      <div class="box ext"><b>PostgreSQL</b><small>config, users, incidents</small></div>
+      <div class="box ext"><b>Time-series store</b><small>metrics and check results</small></div>
+      <div class="box ext"><b>Object storage</b><small>old data, log snippets</small></div>
+    </div>
+    <div class="arrow">▲ &nbsp; outbound HTTPS only, agents call the Hub, never the reverse &nbsp; ▲</div>
+    <div class="layer">Customer servers (open source)</div>
+    <div class="row">
+      <div class="box open"><b>Buoy Agent</b><small>Docker host</small></div>
+      <div class="box open"><b>Buoy Agent</b><small>bare VPS</small></div>
+      <div class="box open"><b>Buoy Agent</b><small>Kubernetes node</small></div>
+      <div class="box hub"><b>Probe nodes</b><small>our regions, outside checks</small></div>
+    </div>
+  </div>
+  <h3 style="margin-top:20px">Design decisions</h3>
+  <ul>
+    <li><b>Agents push, the Hub never pulls.</b> The agent opens an outbound HTTPS connection. Customers
+        do not open any inbound port, which makes security reviews much easier.</li>
+    <li><b>Agents keep working alone.</b> If the Hub is down, the agent still checks, still alerts by its
+        own channels and sends the missed data later.</li>
+    <li><b>Store-and-forward.</b> The agent keeps a small local buffer (the JSON files it has today) and
+        the Hub holds the long history.</li>
+    <li><b>One Hub binary first.</b> Start as a single Rust program with PostgreSQL only. Split out
+        ingest and a time-series store later, when real load asks for it.</li>
+    <li><b>Tenant ID on every row from day one.</b> Adding multi-tenancy later is very expensive.</li>
+    <li><b>Each agent has its own token</b> that can be revoked, with mutual TLS as an option for
+        strict customers.</li>
+    <li><b>Standard formats at the edges.</b> Export in Prometheus and OpenTelemetry formats so Buoy
+        fits into what a company already runs.</li>
+  </ul>
+</section>
+
+<!-- 4 -->
+<section id="features">
+  <h2><span>4</span>Features to add after v0.5</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Fleet and scale</h3>
+      <ul>
+        <li>Central view of all servers, sites and containers</li>
+        <li>Groups and tags: by team, project, environment</li>
+        <li>Long history with down-sampling (for example 13 months)</li>
+        <li>Remote agent configuration and one-line install</li>
+        <li>Agent self-update with staged rollout</li>
+        <li>Hub high availability and backups</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Alerting for teams</h3>
+      <ul>
+        <li>Routing rules: which alert goes to which team</li>
+        <li>On-call schedules and escalation steps</li>
+        <li>Acknowledge, snooze, resolve; incident timeline</li>
+        <li>Maintenance windows and alert grouping</li>
+        <li>Dependencies: do not alert 20 sites when the database is down</li>
+        <li>Two-way chat actions (acknowledge from Slack or Teams)</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Checks from outside</h3>
+      <ul>
+        <li>Probe nodes in several regions; alert only if most regions agree</li>
+        <li>More check types: TCP port, DNS, ping, domain expiry, cron heartbeat</li>
+        <li>Multi-step API checks (login, then call)</li>
+        <li>Browser checks for key user flows</li>
+        <li>Private probes for networks behind a firewall</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Explain and fix</h3>
+      <ul>
+        <li>AI incident summary: what broke, likely cause, what to try</li>
+        <li>Anomaly detection learned per server, not fixed limits</li>
+        <li>Capacity forecast: disk, RAM, certificate and domain dates</li>
+        <li>Runbooks: approved fix steps per alert, run by one click or automatically</li>
+        <li>Change tracking: link an outage to the deploy before it</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Security and compliance</h3>
+      <ul>
+        <li>Single sign-on (SAML, OIDC) and user sync (SCIM)</li>
+        <li>Roles and permissions per team and project</li>
+        <li>Audit log of every change and every auto-fix</li>
+        <li>Non-root agent, read-only Docker socket proxy</li>
+        <li>Signed releases and a software bill of materials</li>
+        <li>Data region choice and retention rules</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Platform and integrations</h3>
+      <ul>
+        <li>Kubernetes: Helm chart, pod and node health, ingress discovery</li>
+        <li>REST API, webhooks, API keys</li>
+        <li>Terraform provider and config-as-code</li>
+        <li>Prometheus and OpenTelemetry export and import</li>
+        <li>Ticket creation in Jira, Azure DevOps, GitHub</li>
+        <li>Cloud discovery: AWS, Azure, Google Cloud, Hetzner</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Reporting</h3>
+      <ul>
+        <li>Public and private status pages with subscriber updates</li>
+        <li>SLA and SLO reports with error budgets</li>
+        <li>Monthly PDF report for managers and customers</li>
+        <li>Custom dashboards and shared views</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>For agencies and hosting companies</h3>
+      <ul>
+        <li>One account, many customers, each with a separate view</li>
+        <li>White-label: own logo, domain and email sender</li>
+        <li>Per-customer reports and status pages</li>
+      </ul>
+    </div>
+  </div>
+  <div class="key">
+    <b>Deliberately out of scope:</b> full log search, tracing and application performance monitoring.
+    Others do these well and they are expensive to run. Buoy links to them and imports their signals instead.
+  </div>
+</section>
+
+<!-- 5 -->
+<section id="third">
+  <h2><span>5</span>Third-party services and tools</h2>
+  <p class="lead">The first name in each row is the recommended start. The others are options to compare
+     when the work begins; prices and license terms must be checked at that time.</p>
+  <div class="wrap">
+  <table>
+    <tr><th>Purpose</th><th>Recommended start</th><th>Other options</th><th>Why</th></tr>
+    <tr><td>Main database</td><td>PostgreSQL</td><td>managed PostgreSQL from any cloud</td>
+        <td>One well-known database for users, config and incidents</td></tr>
+    <tr><td>Metrics history</td><td>PostgreSQL with TimescaleDB</td><td>VictoriaMetrics, ClickHouse</td>
+        <td>Start with one database; move only when volume needs it</td></tr>
+    <tr><td>Old data and files</td><td>S3-compatible object storage</td><td>MinIO for self-hosting</td>
+        <td>Cheap long retention</td></tr>
+    <tr><td>Login and SSO</td><td>Keycloak (self-hosted Hub)</td><td>WorkOS, Auth0, Microsoft Entra ID, Okta</td>
+        <td>Do not write SAML and SCIM by hand</td></tr>
+    <tr><td>Paging and on-call</td><td>Built-in basics + PagerDuty link</td><td>incident.io, Rootly</td>
+        <td>Large companies already have a paging tool; integrate first</td></tr>
+    <tr><td>Chat alerts</td><td>Slack, Microsoft Teams</td><td>Discord, Telegram, Google Chat</td>
+        <td>Where teams already work</td></tr>
+    <tr><td>SMS and voice calls</td><td>Twilio</td><td>Vonage, MessageBird</td>
+        <td>Wake someone up at night</td></tr>
+    <tr><td>Outgoing email</td><td>Amazon SES</td><td>Postmark, Resend</td>
+        <td>Reliable delivery for Buoy Cloud</td></tr>
+    <tr><td>Billing and tax</td><td>Stripe</td><td>Paddle, Lemon Squeezy</td>
+        <td>Subscriptions, invoices, usage-based billing</td></tr>
+    <tr><td>AI summaries</td><td>Claude API</td><td>a local model for customers who forbid cloud AI</td>
+        <td>Turns raw signals into a clear explanation; always optional</td></tr>
+    <tr><td>Probe locations</td><td>Small VPS in 5–6 regions</td><td>Fly.io, cloud edge functions</td>
+        <td>The agent already runs anywhere; probes are agents in check-only mode</td></tr>
+    <tr><td>Standards</td><td>OpenTelemetry, Prometheus</td><td>—</td>
+        <td>Fit into existing tooling</td></tr>
+    <tr><td>Tickets</td><td>Jira, Azure DevOps</td><td>GitHub Issues, Linear, ServiceNow</td>
+        <td>Incidents become tracked work</td></tr>
+    <tr><td>Compliance</td><td>Vanta</td><td>Drata</td>
+        <td>Needed for SOC 2 or ISO 27001, which big buyers ask for</td></tr>
+  </table>
+  </div>
+</section>
+
+<!-- 6 -->
+<section id="business">
+  <h2><span>6</span>Commercial model</h2>
+  <p><b>Open core.</b> The agent stays MIT and gets every single-server feature for free. The Hub is a
+     separate, closed or source-available product. Money comes from three places:</p>
+  <ul>
+    <li><b>Buoy Cloud</b> — we host the Hub; customers install agents and pay monthly. The main product.</li>
+    <li><b>Buoy Hub self-hosted</b> — a yearly license for companies that cannot send data outside.</li>
+    <li><b>Support and services</b> — setup help, guaranteed response times, custom integrations.</li>
+  </ul>
+  <p>Charge <b>per monitored server</b>, plus add-ons for outside checks, SMS and long retention. This is
+     easy to understand and grows with the customer. Do not charge per user: it makes teams hide access.</p>
+  <div class="wrap">
+  <table>
+    <tr><th>Feature</th>
+        <th><span class="tag free">Community</span><br><small>free, open source</small></th>
+        <th><span class="tag paid">Team</span><br><small>small teams</small></th>
+        <th><span class="tag paid">Business</span><br><small>growing companies</small></th>
+        <th><span class="tag ent">Enterprise</span><br><small>large and regulated</small></th></tr>
+    <tr><td>Agent, terminal UI, discovery, root cause, auto-fix</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><td>Email, webhook, Slack, Discord, Telegram alerts</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><td>Mesh of a few servers (v0.5)</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><td>Hub: web dashboard, central history, API</td><td class="no">—</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><td>Outside checks from several regions</td><td class="no">—</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><td>Status pages</td><td class="no">—</td><td>one</td><td>many</td><td>many, white-label</td></tr>
+    <tr><td>Alert routing, on-call, escalation, SMS and calls</td><td class="no">—</td><td>basic</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><td>AI incident summaries, anomaly detection, forecasts</td><td class="no">—</td><td class="no">—</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><td>SLO reports, Kubernetes, Terraform, ticket tools</td><td class="no">—</td><td class="no">—</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><td>History kept</td><td>24 hours</td><td>short</td><td>long</td><td>custom</td></tr>
+    <tr><td>SSO, SCIM, fine roles, audit log</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="yes">✓</td></tr>
+    <tr><td>Self-hosted Hub, high availability, data region</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="yes">✓</td></tr>
+    <tr><td>Multi-customer accounts for agencies</td><td class="no">—</td><td class="no">—</td><td>add-on</td><td class="yes">✓</td></tr>
+    <tr><td>Support</td><td>community</td><td>email</td><td>priority</td><td>contract with response times</td></tr>
+  </table>
+  </div>
+  <h3 style="margin-top:20px">Who buys first</h3>
+  <ul>
+    <li><b>Agencies and freelancers</b> who host many client sites on a few VPS. They feel the pain today
+        and decide fast. Status pages and client reports are the hook.</li>
+    <li><b>Small product teams</b> on Docker Compose without a platform team. They want one tool, not five.</li>
+    <li><b>Enterprise comes last.</b> It needs SSO, audit, compliance papers and long sales talks. Build
+        for it only when smaller customers already pay.</li>
+  </ul>
+</section>
+
+<!-- 7 -->
+<section id="phases">
+  <h2><span>7</span>Phases</h2>
+  <p class="lead">Ordered so that each phase is useful alone and the first paying users arrive as early as
+     possible. Version numbers are placeholders.</p>
+
+  <div class="phase">
+    <h3>Phase 0 — Finish the open roadmap <span class="tag free">v0.2 – v0.5</span></h3>
+    <p class="goal">Goal: the best free single-server monitor. This builds the user base everything else needs.</p>
+    <ul>
+      <li>Alert channels, failure confirmation, SSL warnings, root cause, auto-fix, mesh — as in <code>ROADMAP.md</code></li>
+    </ul>
+  </div>
+
+  <div class="phase">
+    <h3>Phase 1 — Make the agent enterprise-safe <span class="tag free">v0.6</span></h3>
+    <p class="goal">Goal: pass a security review. Needs nothing else first.</p>
+    <ul>
+      <li>Non-root by default; documented read-only Docker socket proxy</li>
+      <li>Auto-fix off by default, with limits, allow-list and a local log of every action</li>
+      <li>Signed images and binaries, software bill of materials, standalone binaries and install script</li>
+      <li>Integration tests in CI; a stable, versioned data format</li>
+    </ul>
+  </div>
+
+  <div class="phase">
+    <h3>Phase 2 — Buoy Hub, first version <span class="tag paid">v0.7</span></h3>
+    <p class="goal">Goal: see many servers in one place. Needs the v0.5 mesh protocol.</p>
+    <ul>
+      <li>Agent "report to Hub" mode: outbound HTTPS, token per agent, store-and-forward</li>
+      <li>Hub as one Rust binary with PostgreSQL; tenant ID in every table</li>
+      <li>Web dashboard: servers, sites, containers, history, incidents</li>
+      <li>REST API and API keys; local login with two-factor</li>
+      <li>Free private beta with a few friendly users</li>
+    </ul>
+  </div>
+
+  <div class="phase">
+    <h3>Phase 3 — Buoy Cloud, paid launch <span class="tag paid">v0.8</span></h3>
+    <p class="goal">Goal: first revenue. Needs Phase 2.</p>
+    <ul>
+      <li>Hosted Hub with sign-up, plans and billing (Stripe)</li>
+      <li>Probe nodes in several regions; more check types (TCP, DNS, heartbeat, domain expiry)</li>
+      <li>Status pages with subscriber email</li>
+      <li>Slack and Teams apps with acknowledge buttons; SMS and voice calls</li>
+      <li>Launch the Team plan</li>
+    </ul>
+  </div>
+
+  <div class="phase">
+    <h3>Phase 4 — Alerting for teams, and intelligence <span class="tag paid">v0.9</span></h3>
+    <p class="goal">Goal: the Business plan. Needs central history from Phase 2.</p>
+    <ul>
+      <li>Routing rules, on-call schedules, escalation, maintenance windows, dependencies</li>
+      <li>PagerDuty, Jira and Azure DevOps integrations</li>
+      <li>AI incident summaries, anomaly detection, capacity forecasts</li>
+      <li>SLO reports and monthly PDF reports</li>
+      <li>Kubernetes support and Helm chart; Terraform provider</li>
+    </ul>
+  </div>
+
+  <div class="phase">
+    <h3>Phase 5 — Enterprise <span class="tag ent">v1.0</span></h3>
+    <p class="goal">Goal: sell to large and regulated companies. Needs paying customers and a stable Hub.</p>
+    <ul>
+      <li>SSO, SCIM, fine-grained roles, audit log</li>
+      <li>Self-hosted Hub with license key; high availability; backup and restore</li>
+      <li>Split ingest and time-series storage for large fleets; load tests published</li>
+      <li>Data region choice, retention rules, SOC 2 or ISO 27001 work started</li>
+      <li>Agency accounts with white-label</li>
+    </ul>
+  </div>
+
+  <div class="phase">
+    <h3>Phase 6 — Platform <span class="tag ent">after v1.0</span></h3>
+    <p class="goal">Goal: Buoy as a base others build on.</p>
+    <ul>
+      <li>Browser and multi-step checks; private probes</li>
+      <li>OpenTelemetry and Prometheus import; cloud provider discovery</li>
+      <li>Runbook automation with approval steps; plugin system for custom checks</li>
+      <li>Marketplace listings (AWS, Azure) and a partner programme</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 8 -->
+<section id="risks">
+  <h2><span>8</span>Risks and open decisions</h2>
+  <div class="grid">
+    <div class="card risk">
+      <h3>Root and Docker socket access</h3>
+      <p>Today's agent runs as root with the Docker socket. Auto-restart makes this more sensitive.
+         Many security teams will say no. Phase 1 must fix this before any enterprise talk.</p>
+    </div>
+    <div class="card risk">
+      <h3>Losing the "tiny" identity</h3>
+      <p>Every Hub feature will tempt us to grow the agent. Keep a hard size budget for the agent
+         (image and RAM) and test it in CI.</p>
+    </div>
+    <div class="card risk">
+      <h3>A crowded market</h3>
+      <p>Uptime monitoring has many cheap and free tools. Buoy must sell the combination — sites, servers,
+         cause and fix in one — not uptime checks alone.</p>
+    </div>
+    <div class="card risk">
+      <h3>The monitor must not fail</h3>
+      <p>Buoy Cloud needs better uptime than what it watches: several regions, its own outside watcher,
+         and a public status page for Buoy itself.</p>
+    </div>
+    <div class="card risk">
+      <h3>Small team, wide plan</h3>
+      <p>This plan is years of work. Phases 0–3 are enough to learn if people will pay. Decide on the
+         later phases with real customer data.</p>
+    </div>
+    <div class="card risk">
+      <h3>Customer data and AI</h3>
+      <p>Log lines can hold private data. AI summaries must be opt-in, with secrets masked before
+         anything leaves the server.</p>
+    </div>
+  </div>
+
+  <h3 style="margin-top:22px">Decisions to make before Phase 2</h3>
+  <div class="wrap">
+  <table>
+    <tr><th>Question</th><th>Recommendation</th></tr>
+    <tr><td>License of the Hub</td><td>Closed source at first; simpler to change later than to take back an open license</td></tr>
+    <tr><td>Hub language</td><td>Rust, sharing code with the agent (checks, data types, protocol)</td></tr>
+    <tr><td>Web dashboard stack</td><td>React with TanStack, the same as the Ijary admin UI, to reuse skills</td></tr>
+    <tr><td>Cloud first or self-hosted first</td><td>Cloud first: faster to improve, steady income; self-hosted Hub in Phase 5</td></tr>
+    <tr><td>Contributions to the agent</td><td>Add a contributor agreement before the Hub exists, so shared code stays usable in both products</td></tr>
+    <tr><td>Name and trademark</td><td>Check that "Buoy" is free to use commercially before spending on a brand</td></tr>
+    <tr><td>Company and legal</td><td>Terms of service, privacy policy and a data processing agreement are needed before the paid launch</td></tr>
+  </table>
+  </div>
+
+  <h3 style="margin-top:22px">Signs that it is working</h3>
+  <ul>
+    <li>Phase 0–1: image pulls, GitHub stars and outside contributors keep growing</li>
+    <li>Phase 2: beta users connect more than one server and come back weekly</li>
+    <li>Phase 3: free-to-paid conversion and the first customers who stay three months</li>
+    <li>Phase 4–5: bigger accounts, low cancellations, the first enterprise pilot</li>
+  </ul>
+</section>
+
+<footer>
+  Buoy — internal planning draft. Not a commitment and not part of the public roadmap.
+</footer>
+
+</main>
+</body>
+</html>

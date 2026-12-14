@@ -325,6 +325,37 @@ volumes:
 - Without the Docker socket, server numbers still work, but the **Containers** tab is empty.
 - To turn monitoring off on purpose: `Monitoring__Enabled=false`.
 
+### Usage alerts
+
+Buoy sends an email when the server's CPU, RAM or disk usage stays high, and one more when it is back to
+normal. It works out of the box with these defaults; change them only if you need to:
+
+```json
+"Monitoring": {
+  "CpuAlertPercent": 90,
+  "MemoryAlertPercent": 90,
+  "DiskAlertPercent": 90,
+  "AlertAfterSeconds": 300
+}
+```
+
+- Or with environment variables, e.g. `Monitoring__CpuAlertPercent=80`.
+- `0` turns the alert for that resource off.
+- Usage must stay at or above the limit for `AlertAfterSeconds` (default 5 minutes) before the email is sent,
+  so a short spike does not alert. The RECOVERED email waits the same time below the limit.
+- The emails go to `HealthCheck.Recipients`. Without email configured, the alert is written to the log only.
+- If sending fails, Buoy tries again at the next sample.
+
+**Change the limits in the UI.** The **Usage alerts** tab (`7`) shows the limits, the usage right now and the
+previous usage alerts (time, HIGH / RECOVERED, usage, limit, whether the email was sent).
+
+- `↑` `↓` select a limit or the wait, `e` or `Enter` change it, type the number, `Enter` to save.
+- Limits are percentages (`0` = off). The wait is in minutes.
+- A value set here wins over the config and is used from the next sample; no restart is needed.
+  `d` goes back to the config value.
+- Values set here are saved in `/data/alert-settings.json`, the previous alerts (last 200) in
+  `/data/usage-alerts.json`.
+
 > **Security:** access to the Docker socket, even read-only, is like root access to Docker. Buoy only reads
 > from it, but leave the mount out if you do not need container stats.
 
@@ -347,8 +378,8 @@ Now just type `buoy`.
 
 | Key | Action |
 |---|---|
-| `1`–`6`, `Tab`, `←` `→` | switch tab |
-| `↑` `↓` | Domains / Containers tab: select a row |
+| `1`–`7`, `Tab`, `←` `→` | switch tab |
+| `↑` `↓` | Domains / Containers / Usage alerts tab: select a row |
 | `i` | Domains: ignore / un-ignore the site · Containers: ignore / un-ignore all sites of the container |
 | `d` | Domains tab: discover sites now |
 | `r` | Domains tab: check all URLs now (result is not saved, no email). `Esc` to go back |
@@ -356,6 +387,8 @@ Now just type `buoy`.
 | `e` | Email tab: edit the test recipients |
 | `s` | Email tab: switch simple test ↔ sample outage alert |
 | `Enter` | Email tab: send the test email |
+| `e` / `Enter` | Usage alerts tab: change the selected limit (percent) or wait (minutes) |
+| `d` | Usage alerts tab: selected value back to the config value |
 | `q` | quit |
 
 | Tab | Shows |
@@ -436,6 +469,10 @@ services:
 | `Monitoring.Enabled` | `true` | Server + container monitoring |
 | `Monitoring.SampleSeconds` | `60` | Time between samples |
 | `Monitoring.HistoryHours` | `24` | How much history to keep |
+| `Monitoring.CpuAlertPercent` | `90` | Email when CPU usage stays at or above this percentage; `0` = off |
+| `Monitoring.MemoryAlertPercent` | `90` | Same for RAM |
+| `Monitoring.DiskAlertPercent` | `90` | Same for disk |
+| `Monitoring.AlertAfterSeconds` | `300` | How long usage must stay above the limit before the email is sent |
 | `Monitoring.HostProcPath` | `/host/proc` in Docker | Where the host `/proc` is mounted |
 | `Monitoring.HostRootPath` | `/host/root` in Docker | Where the host `/` is mounted (disk usage) |
 | `Monitoring.DockerEndpoint` | `unix:///var/run/docker.sock` | Docker API |

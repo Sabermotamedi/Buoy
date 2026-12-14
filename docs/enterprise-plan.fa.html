@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buoy: برنامهٔ سازمانی و تجاری</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #16202b; --muted: #5b6876; --line: #dde2e8;
+    --accent: #0b6e99; --accent-soft: #e3f1f7; --free: #24693f; --paid: #8a5100; --ent: #6b3fa0;
+    --warn: #a33a2a; --code: #eef1f4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #10161d; --card: #18212b; --ink: #e6ebf0; --muted: #9aa7b4; --line: #2a3644;
+      --accent: #5bb8de; --accent-soft: #17303d; --free: #6fcf97; --paid: #f0b45a; --ent: #b99be6;
+      --warn: #f08a7a; --code: #212c38;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.9 Vazirmatn, "Vazir", "IRANSans", Tahoma, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 40px 20px 80px; }
+  header h1 { font-size: 2rem; margin: 0 0 6px; }
+  header p { color: var(--muted); margin: 0; max-width: 75ch; }
+  nav { margin: 24px 0 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+  nav a { font-size: .85rem; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px;
+          color: var(--ink); text-decoration: none; background: var(--card); }
+  nav a:hover { border-color: var(--accent); color: var(--accent); }
+  section { margin-top: 44px; }
+  h2 { font-size: 1.4rem; margin: 0 0 6px; padding-bottom: 8px; border-bottom: 2px solid var(--line); }
+  h2 span { color: var(--accent); margin-inline-end: 8px; }
+  h3 { font-size: 1.05rem; margin: 0 0 6px; }
+  p { margin: 10px 0; max-width: 80ch; }
+  .lead { color: var(--muted); }
+  ul { margin: 8px 0; padding-inline-start: 20px; }
+  li { margin: 4px 0; }
+  code, .en { direction: ltr; unicode-bidi: isolate; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: .88em;
+         font-family: ui-monospace, Consolas, monospace; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-top: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  .key { background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 8px;
+         padding: 12px 16px; margin: 16px 0; }
+  .risk { border-color: var(--warn); }
+  .risk h3 { color: var(--warn); }
+  table { width: 100%; border-collapse: collapse; margin-top: 14px; background: var(--card);
+          border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: .93rem; }
+  th, td { text-align: start; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--accent-soft); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  .wrap { overflow-x: auto; }
+  .tag { display: inline-block; font-size: .74rem; font-weight: 600; padding: 0 9px; border-radius: 999px;
+         border: 1px solid currentColor; white-space: nowrap; }
+  .free { color: var(--free); } .paid { color: var(--paid); } .ent { color: var(--ent); }
+  .yes { color: var(--free); font-weight: 700; } .no { color: var(--muted); }
+  .diagram { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px;
+             margin-top: 14px; display: grid; gap: 10px; }
+  .row { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .box { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; text-align: center; font-size: .88rem; }
+  .box b { display: block; font-size: .95rem; }
+  .box small { color: var(--muted); }
+  .box.open { border-color: var(--free); } .box.hub { border-color: var(--accent); background: var(--accent-soft); }
+  .box.ext { border-style: dashed; }
+  .arrow { text-align: center; color: var(--muted); font-size: .85rem; }
+  .layer { font-size: .8rem; font-weight: 600; color: var(--muted); margin-top: 6px; }
+  .phase { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+           padding: 14px 18px; margin-top: 12px; }
+  .phase h3 { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .phase .goal { color: var(--muted); margin: 2px 0 6px; }
+  footer { margin-top: 50px; color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); padding-top: 14px; }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>⚓ <span class="en">Buoy</span>: برنامهٔ سازمانی و تجاری</h1>
+  <p>چطور <span class="en">Buoy</span> می‌تواند از یک فایل اجرایی کوچک برای یک سرور، به یک سامانهٔ پایش تبدیل شود
+     که شرکت‌های بزرگ آن را اجرا کنند و برایش پول بدهند، بدون این‌که ویژگی متمایزش را از دست بدهد.
+     این فقط یک برنامه است و هنوز هیچ‌کدام از این موارد ساخته نشده. پیش‌نویس ۱۰ دسامبر ۲۰۲۶.</p>
+  <nav>
+    <a href="#idea">۱ ایده</a>
+    <a href="#today">۲ وضعیت امروز</a>
+    <a href="#arch">۳ معماری</a>
+    <a href="#features">۴ قابلیت‌ها</a>
+    <a href="#third">۵ سرویس‌های بیرونی</a>
+    <a href="#business">۶ مدل تجاری</a>
+    <a href="#phases">۷ فازها</a>
+    <a href="#risks">۸ ریسک‌ها و تصمیم‌ها</a>
+  </nav>
+</header>
+
+<!-- 1 -->
+<section id="idea">
+  <h2><span>۱</span>ایده به‌طور خلاصه</h2>
+  <p>قول امروز <span class="en">Buoy</span> این است: <b>یک فایل اجرایی کوچک، بدون پایگاه داده، با رابط ترمینال</b>.
+     مقیاس سازمانی دقیقاً برعکس این را می‌خواهد: ذخیره‌سازی مرکزی، کاربران زیاد، داشبورد وب و دسترس‌پذیری بالا.
+     این دو در یک برنامه جا نمی‌شوند. پس برنامه این است که <span class="en">Buoy</span> به دو محصول تقسیم شود.</p>
+  <div class="grid">
+    <div class="card">
+      <h3><span class="en">Buoy Agent</span> <span class="tag free">متن‌باز، MIT</span></h3>
+      <p>همان فایل اجرایی امروز. کوچک و رایگان می‌ماند و به‌تنهایی روی یک سرور کاملاً مفید است.
+         هیچ‌وقت به محصول پولی نیاز ندارد. مردم از همین راه با <span class="en">Buoy</span> آشنا می‌شوند.</p>
+    </div>
+    <div class="card">
+      <h3><span class="en">Buoy Hub</span> <span class="tag paid">تجاری</span></h3>
+      <p>یک سرور جدید و جدا که تعداد زیادی ایجنت به آن گزارش می‌دهند. تاریخچه را نگه می‌دارد، داشبورد وب نشان می‌دهد،
+         هشدارها را به تیم‌ها می‌رساند و کاربران را مدیریت می‌کند. یا مشتری خودش میزبانی می‌کند،
+         یا ما آن را با نام <b><span class="en">Buoy Cloud</span></b> میزبانی می‌کنیم.</p>
+    </div>
+  </div>
+  <div class="key">
+    <b>قاعدهٔ همهٔ تصمیم‌ها:</b> هر چیزی که یک نفر روی یک سرور لازم دارد در ایجنت رایگان می‌ماند.
+    هر چیزی که یک <i>تیم</i> یا <i>مجموعه‌ای از سرورها</i> لازم دارد به هاب می‌رود.
+    مشتری وقتی پول می‌دهد که <span class="en">Buoy</span> وقت یک تیم کامل را صرفه‌جویی کند، نه زودتر.
+  </div>
+  <p>آنچه در برابر <span class="en">Datadog</span>، <span class="en">Grafana Cloud</span>،
+     <span class="en">Uptime Kuma</span> یا <span class="en">Better Stack</span> متمایز می‌ماند:
+     کوچک‌ترین ایجنت بازار، هشدارهایی که علت را <b>توضیح می‌دهند</b>، <b>رفع خودکار</b> ایمن،
+     و راه‌اندازی بدون پیکربندی، چون سایت‌ها خودکار پیدا می‌شوند.</p>
+</section>
+
+<!-- 2 -->
+<section id="today">
+  <h2><span>۲</span>وضعیت امروز <span class="en">Buoy</span></h2>
+  <div class="grid">
+    <div class="card">
+      <h3>نقاط قوت</h3>
+      <ul>
+        <li>فایل اجرایی ایستا با <span class="en">Rust</span>، ایمیج حدود ۸ مگابایت و ۲ تا ۳ مگابایت رم</li>
+        <li>بررسی سایت‌ها، معیارهای سرور و کانتینر، تاریخچهٔ ۲۴ ساعته</li>
+        <li>کشف خودکار از <span class="en">nginx</span>، <span class="en">Caddy</span>، <span class="en">Traefik</span> و برچسب‌های داکر</li>
+        <li>رابط ترمینال، پیکربندی فقط با فایل یا متغیر محیطی</li>
+        <li>ایمیج چندمعماری روی <span class="en">Docker Hub</span> و <span class="en">GHCR</span></li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>کمبودها برای استفادهٔ سازمانی</h3>
+      <ul>
+        <li>ایمیل تنها کانال هشدار است</li>
+        <li>فقط یک سرور؛ نمای مرکزی از چند سرور وجود ندارد</li>
+        <li>وضعیت در فایل‌های <span class="en">JSON</span> محلی؛ تاریخچه فقط ۲۴ ساعت</li>
+        <li>بدون کاربر، نقش، ورود و گزارش تغییرات</li>
+        <li>با دسترسی <span class="en">root</span> اجرا می‌شود و سوکت داکر را می‌خواند</li>
+        <li>بدون <span class="en">API</span>، داشبورد وب و پشتیبانی <span class="en">Kubernetes</span></li>
+        <li>بررسی‌ها از داخل سرور انجام می‌شوند، نه از بیرون</li>
+      </ul>
+    </div>
+  </div>
+  <p class="lead">نقشهٔ راه عمومی (نسخه‌های <span class="en">v0.2</span> تا <span class="en">v0.5</span>: کانال‌های هشدار، علت‌یابی، رفع خودکار و شبکهٔ چندسروری)
+     همان‌طور که هست می‌ماند. این برنامه از جایی شروع می‌شود که <span class="en">v0.5</span> تمام می‌شود.
+     شبکهٔ چندسروری <span class="en">v0.5</span> پل ارتباطی است: وقتی ایجنت‌ها بتوانند با هم حرف بزنند، حرف زدن با هاب همان ایده است.</p>
+</section>
+
+<!-- 3 -->
+<section id="arch">
+  <h2><span>۳</span>معماری هدف</h2>
+  <div class="diagram">
+    <div class="layer">افراد و ابزارها</div>
+    <div class="row">
+      <div class="box">داشبورد وب</div>
+      <div class="box">رابط ترمینال<br><small>محلی یا از راه دور</small></div>
+      <div class="box"><span class="en">REST API</span> و خط فرمان</div>
+      <div class="box">صفحه‌های وضعیت عمومی</div>
+      <div class="box ext"><span class="en">Slack, Teams, PagerDuty</span>، ایمیل، پیامک</div>
+    </div>
+    <div class="arrow">▲ &nbsp; هشدارها، گزارش‌ها، پرس‌وجوها &nbsp; ▲</div>
+    <div class="layer"><span class="en">Buoy Hub</span> (تجاری): چند نسخه پشت یک توزیع‌کنندهٔ بار</div>
+    <div class="row">
+      <div class="box hub"><b>دریافت داده</b><small>داده‌های ایجنت‌ها را می‌گیرد</small></div>
+      <div class="box hub"><b>موتور هشدار</b><small>قواعد، مسیردهی، ارجاع</small></div>
+      <div class="box hub"><b>همبسته‌سازی</b><small>علت اصلی، روندها</small></div>
+      <div class="box hub"><b>حساب‌ها</b><small>مستأجرها، SSO، نقش‌ها، گزارش تغییرات</small></div>
+    </div>
+    <div class="row">
+      <div class="box ext"><b class="en">PostgreSQL</b><small>پیکربندی، کاربران، رخدادها</small></div>
+      <div class="box ext"><b>ذخیره‌ساز سری زمانی</b><small>معیارها و نتایج بررسی</small></div>
+      <div class="box ext"><b>ذخیره‌ساز اشیا</b><small>داده‌های قدیمی، تکه‌های لاگ</small></div>
+    </div>
+    <div class="arrow">▲ &nbsp; فقط <span class="en">HTTPS</span> خروجی؛ ایجنت با هاب تماس می‌گیرد، هرگز برعکس &nbsp; ▲</div>
+    <div class="layer">سرورهای مشتری (متن‌باز)</div>
+    <div class="row">
+      <div class="box open"><b class="en">Buoy Agent</b><small>میزبان داکر</small></div>
+      <div class="box open"><b class="en">Buoy Agent</b><small>سرور مجازی ساده</small></div>
+      <div class="box open"><b class="en">Buoy Agent</b><small>نود <span class="en">Kubernetes</span></small></div>
+      <div class="box hub"><b>نودهای کاوشگر</b><small>در مناطق ما، بررسی از بیرون</small></div>
+    </div>
+  </div>
+  <h3 style="margin-top:20px">تصمیم‌های طراحی</h3>
+  <ul>
+    <li><b>ایجنت داده می‌فرستد، هاب هرگز خودش داده نمی‌کشد.</b> ایجنت یک اتصال <span class="en">HTTPS</span> خروجی باز می‌کند.
+        مشتری هیچ پورت ورودی باز نمی‌کند و همین، بررسی امنیتی را خیلی ساده‌تر می‌کند.</li>
+    <li><b>ایجنت به‌تنهایی هم کار می‌کند.</b> اگر هاب از کار بیفتد، ایجنت همچنان بررسی می‌کند،
+        از کانال‌های خودش هشدار می‌دهد و داده‌های جامانده را بعداً می‌فرستد.</li>
+    <li><b>ذخیره و ارسال.</b> ایجنت یک بافر محلی کوچک نگه می‌دارد (همان فایل‌های <span class="en">JSON</span> امروز)
+        و تاریخچهٔ بلندمدت در هاب می‌ماند.</li>
+    <li><b>اول یک فایل اجرایی برای هاب.</b> شروع با یک برنامهٔ <span class="en">Rust</span> و فقط <span class="en">PostgreSQL</span>.
+        بخش دریافت داده و ذخیره‌ساز سری زمانی بعداً جدا می‌شوند، وقتی بار واقعی آن را لازم کند.</li>
+    <li><b>شناسهٔ مستأجر از روز اول در همهٔ ردیف‌ها.</b> اضافه کردن چندمستأجری در آینده بسیار پرهزینه است.</li>
+    <li><b>هر ایجنت توکن خودش را دارد</b> که قابل باطل کردن است؛ <span class="en">mutual TLS</span> هم گزینه‌ای برای مشتریان سخت‌گیر است.</li>
+    <li><b>قالب‌های استاندارد در مرزها.</b> خروجی با قالب <span class="en">Prometheus</span> و <span class="en">OpenTelemetry</span>،
+        تا <span class="en">Buoy</span> با ابزارهای موجود شرکت‌ها جور شود.</li>
+  </ul>
+</section>
+
+<!-- 4 -->
+<section id="features">
+  <h2><span>۴</span>قابلیت‌هایی که بعد از <span class="en">v0.5</span> اضافه می‌شوند</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>مدیریت ناوگان و مقیاس</h3>
+      <ul>
+        <li>نمای مرکزی از همهٔ سرورها، سایت‌ها و کانتینرها</li>
+        <li>گروه و برچسب: بر اساس تیم، پروژه و محیط</li>
+        <li>تاریخچهٔ بلندمدت با فشرده‌سازی داده (مثلاً ۱۳ ماه)</li>
+        <li>پیکربندی ایجنت از راه دور و نصب با یک خط فرمان</li>
+        <li>به‌روزرسانی خودکار ایجنت به‌صورت مرحله‌ای</li>
+        <li>دسترس‌پذیری بالای هاب و پشتیبان‌گیری</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>هشدار برای تیم‌ها</h3>
+      <ul>
+        <li>قواعد مسیردهی: کدام هشدار به کدام تیم برسد</li>
+        <li>برنامهٔ کشیک و مراحل ارجاع</li>
+        <li>تأیید، تعویق و بستن هشدار؛ خط زمانی رخداد</li>
+        <li>بازه‌های تعمیر و گروه‌بندی هشدارها</li>
+        <li>وابستگی‌ها: وقتی پایگاه داده از کار افتاده، برای ۲۰ سایت هشدار جدا نده</li>
+        <li>کار دوطرفه در چت (تأیید هشدار از داخل <span class="en">Slack</span> یا <span class="en">Teams</span>)</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>بررسی از بیرون</h3>
+      <ul>
+        <li>نودهای کاوشگر در چند منطقه؛ هشدار فقط وقتی بیشتر مناطق هم‌نظر باشند</li>
+        <li>انواع بررسی بیشتر: پورت <span class="en">TCP</span>، <span class="en">DNS</span>، پینگ، انقضای دامنه، ضربان کارهای زمان‌بندی‌شده</li>
+        <li>بررسی چندمرحله‌ای <span class="en">API</span> (ورود، سپس فراخوانی)</li>
+        <li>بررسی با مرورگر برای مسیرهای مهم کاربر</li>
+        <li>کاوشگر خصوصی برای شبکه‌های پشت فایروال</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>توضیح و رفع</h3>
+      <ul>
+        <li>خلاصهٔ رخداد با هوش مصنوعی: چه خراب شد، علت محتمل، چه کاری امتحان شود</li>
+        <li>تشخیص ناهنجاری که برای هر سرور جدا یاد گرفته می‌شود، نه با حد ثابت</li>
+        <li>پیش‌بینی ظرفیت: دیسک، رم، تاریخ گواهی و دامنه</li>
+        <li>دستورالعمل رفع: مراحل تأییدشده برای هر هشدار، با یک کلیک یا خودکار</li>
+        <li>ردگیری تغییرات: ربط دادن قطعی به استقرار قبل از آن</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>امنیت و انطباق</h3>
+      <ul>
+        <li>ورود یکپارچه (<span class="en">SAML, OIDC</span>) و همگام‌سازی کاربران (<span class="en">SCIM</span>)</li>
+        <li>نقش و مجوز به تفکیک تیم و پروژه</li>
+        <li>گزارش همهٔ تغییرات و همهٔ رفع‌های خودکار</li>
+        <li>ایجنت بدون <span class="en">root</span> و پراکسی فقط‌خواندنی برای سوکت داکر</li>
+        <li>انتشارهای امضاشده و فهرست اجزای نرم‌افزار</li>
+        <li>انتخاب منطقهٔ نگهداری داده و قواعد مدت نگهداری</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>پلتفرم و یکپارچگی</h3>
+      <ul>
+        <li><span class="en">Kubernetes</span>: چارت <span class="en">Helm</span>، سلامت پاد و نود، کشف از <span class="en">ingress</span></li>
+        <li><span class="en">REST API</span>، وب‌هوک و کلید <span class="en">API</span></li>
+        <li>ارائه‌دهندهٔ <span class="en">Terraform</span> و پیکربندی به‌صورت کد</li>
+        <li>ورود و خروج داده با <span class="en">Prometheus</span> و <span class="en">OpenTelemetry</span></li>
+        <li>ساخت تیکت در <span class="en">Jira</span>، <span class="en">Azure DevOps</span> و <span class="en">GitHub</span></li>
+        <li>کشف از ابرها: <span class="en">AWS, Azure, Google Cloud, Hetzner</span></li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>گزارش‌دهی</h3>
+      <ul>
+        <li>صفحهٔ وضعیت عمومی و خصوصی با خبررسانی به مشترکان</li>
+        <li>گزارش <span class="en">SLA</span> و <span class="en">SLO</span> با بودجهٔ خطا</li>
+        <li>گزارش ماهانهٔ <span class="en">PDF</span> برای مدیران و مشتریان</li>
+        <li>داشبورد سفارشی و نمای مشترک</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>برای آژانس‌ها و شرکت‌های میزبانی</h3>
+      <ul>
+        <li>یک حساب، چند مشتری، هر کدام با نمای جدا</li>
+        <li>برند اختصاصی: لوگو، دامنه و فرستندهٔ ایمیل خود مشتری</li>
+        <li>گزارش و صفحهٔ وضعیت جدا برای هر مشتری</li>
+      </ul>
+    </div>
+  </div>
+  <div class="key">
+    <b>آگاهانه خارج از محدوده:</b> جست‌وجوی کامل لاگ، ردیابی درخواست‌ها و پایش کارایی برنامه.
+    دیگران این‌ها را خوب انجام می‌دهند و اجرایشان پرهزینه است. <span class="en">Buoy</span> به آن‌ها وصل می‌شود و سیگنال‌هایشان را می‌گیرد.
+  </div>
+</section>
+
+<!-- 5 -->
+<section id="third">
+  <h2><span>۵</span>سرویس‌ها و ابزارهای بیرونی</h2>
+  <p class="lead">ستون «شروع پیشنهادی» انتخاب اول است. بقیه گزینه‌هایی برای مقایسه در زمان شروع کار هستند؛
+     قیمت و شرایط مجوز باید همان موقع بررسی شود.</p>
+  <div class="wrap">
+  <table>
+    <tr><th>هدف</th><th>شروع پیشنهادی</th><th>گزینه‌های دیگر</th><th>چرا</th></tr>
+    <tr><td>پایگاه دادهٔ اصلی</td><td class="en">PostgreSQL</td><td><span class="en">PostgreSQL</span> مدیریت‌شده روی هر ابر</td>
+        <td>یک پایگاه دادهٔ شناخته‌شده برای کاربران، پیکربندی و رخدادها</td></tr>
+    <tr><td>تاریخچهٔ معیارها</td><td><span class="en">PostgreSQL</span> با <span class="en">TimescaleDB</span></td><td class="en">VictoriaMetrics, ClickHouse</td>
+        <td>شروع با یک پایگاه داده؛ جابه‌جایی فقط وقتی حجم داده لازم کند</td></tr>
+    <tr><td>داده‌های قدیمی و فایل‌ها</td><td>ذخیره‌ساز سازگار با <span class="en">S3</span></td><td><span class="en">MinIO</span> برای میزبانی شخصی</td>
+        <td>نگهداری بلندمدت ارزان</td></tr>
+    <tr><td>ورود و <span class="en">SSO</span></td><td><span class="en">Keycloak</span> (هاب خودمیزبان)</td><td class="en">WorkOS, Auth0, Microsoft Entra ID, Okta</td>
+        <td><span class="en">SAML</span> و <span class="en">SCIM</span> را نباید از صفر نوشت</td></tr>
+    <tr><td>فراخوان و کشیک</td><td>امکانات پایهٔ داخلی + اتصال به <span class="en">PagerDuty</span></td><td class="en">incident.io, Rootly</td>
+        <td>شرکت‌های بزرگ از قبل ابزار فراخوان دارند؛ اول یکپارچه شو</td></tr>
+    <tr><td>هشدار در چت</td><td class="en">Slack, Microsoft Teams</td><td class="en">Discord, Telegram, Google Chat</td>
+        <td>جایی که تیم‌ها همین حالا کار می‌کنند</td></tr>
+    <tr><td>پیامک و تماس صوتی</td><td class="en">Twilio</td><td class="en">Vonage, MessageBird</td>
+        <td>برای بیدار کردن کسی در نیمه‌شب</td></tr>
+    <tr><td>ایمیل خروجی</td><td class="en">Amazon SES</td><td class="en">Postmark, Resend</td>
+        <td>تحویل مطمئن ایمیل برای <span class="en">Buoy Cloud</span></td></tr>
+    <tr><td>صورت‌حساب و مالیات</td><td class="en">Stripe</td><td class="en">Paddle, Lemon Squeezy</td>
+        <td>اشتراک، فاکتور و صورت‌حساب بر اساس مصرف</td></tr>
+    <tr><td>خلاصه‌سازی با هوش مصنوعی</td><td class="en">Claude API</td><td>مدل محلی برای مشتریانی که هوش مصنوعی ابری را ممنوع کرده‌اند</td>
+        <td>سیگنال‌های خام را به توضیح روشن تبدیل می‌کند؛ همیشه اختیاری</td></tr>
+    <tr><td>محل کاوشگرها</td><td>سرور مجازی کوچک در ۵ تا ۶ منطقه</td><td><span class="en">Fly.io</span>، توابع لبهٔ ابری</td>
+        <td>ایجنت همه‌جا اجرا می‌شود؛ کاوشگر همان ایجنت در حالت فقط‌بررسی است</td></tr>
+    <tr><td>استانداردها</td><td class="en">OpenTelemetry, Prometheus</td><td>ندارد</td>
+        <td>جور شدن با ابزارهای موجود</td></tr>
+    <tr><td>تیکت</td><td class="en">Jira, Azure DevOps</td><td class="en">GitHub Issues, Linear, ServiceNow</td>
+        <td>رخدادها به کار قابل پیگیری تبدیل می‌شوند</td></tr>
+    <tr><td>انطباق</td><td class="en">Vanta</td><td class="en">Drata</td>
+        <td>برای <span class="en">SOC 2</span> یا <span class="en">ISO 27001</span> که خریداران بزرگ می‌خواهند</td></tr>
+  </table>
+  </div>
+</section>
+
+<!-- 6 -->
+<section id="business">
+  <h2><span>۶</span>مدل تجاری</h2>
+  <p><b>هستهٔ باز.</b> ایجنت با مجوز <span class="en">MIT</span> می‌ماند و همهٔ قابلیت‌های تک‌سروری را رایگان می‌گیرد.
+     هاب محصولی جدا و بسته (یا با کد قابل مشاهده) است. درآمد از سه راه می‌آید:</p>
+  <ul>
+    <li><b><span class="en">Buoy Cloud</span>:</b> ما هاب را میزبانی می‌کنیم؛ مشتری ایجنت نصب می‌کند و ماهانه پول می‌دهد. محصول اصلی همین است.</li>
+    <li><b>هاب خودمیزبان:</b> مجوز سالانه برای شرکت‌هایی که نمی‌توانند داده را بیرون بفرستند.</li>
+    <li><b>پشتیبانی و خدمات:</b> کمک در راه‌اندازی، زمان پاسخ تضمین‌شده و یکپارچگی سفارشی.</li>
+  </ul>
+  <p>قیمت <b>به ازای هر سرور پایش‌شده</b> باشد، با افزونه‌هایی برای بررسی از بیرون، پیامک و نگهداری طولانی.
+     این مدل ساده است و با رشد مشتری رشد می‌کند. به ازای هر کاربر پول نگیرید، چون تیم‌ها دسترسی را محدود می‌کنند.</p>
+  <div class="wrap">
+  <table>
+    <tr><th>قابلیت</th>
+        <th><span class="tag free">Community</span><br><small>رایگان، متن‌باز</small></th>
+        <th><span class="tag paid">Team</span><br><small>تیم‌های کوچک</small></th>
+        <th><span class="tag paid">Business</span><br><small>شرکت‌های در حال رشد</small></th>
+        <th><span class="tag ent">Enterprise</span><br><small>بزرگ و تحت مقررات</small></th></tr>
+    <tr><td>ایجنت، رابط ترمینال، کشف خودکار، علت‌یابی، رفع خودکار</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><td>هشدار با ایمیل، وب‌هوک، <span class="en">Slack</span>، <span class="en">Discord</span> و <span class="en">Telegram</span></td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><td>شبکهٔ چند سرور (<span class="en">v0.5</span>)</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><td>هاب: داشبورد وب، تاریخچهٔ مرکزی، <span class="en">API</span></td><td class="no">ندارد</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><td>بررسی از بیرون از چند منطقه</td><td class="no">ندارد</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><td>صفحهٔ وضعیت</td><td class="no">ندارد</td><td>یکی</td><td>چندتا</td><td>چندتا، با برند اختصاصی</td></tr>
+    <tr><td>مسیردهی هشدار، کشیک، ارجاع، پیامک و تماس</td><td class="no">ندارد</td><td>پایه</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><td>خلاصهٔ رخداد با هوش مصنوعی، تشخیص ناهنجاری، پیش‌بینی</td><td class="no">ندارد</td><td class="no">ندارد</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><td>گزارش <span class="en">SLO</span>، <span class="en">Kubernetes</span>، <span class="en">Terraform</span>، ابزارهای تیکت</td><td class="no">ندارد</td><td class="no">ندارد</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><td>مدت نگهداری تاریخچه</td><td>۲۴ ساعت</td><td>کوتاه</td><td>طولانی</td><td>سفارشی</td></tr>
+    <tr><td><span class="en">SSO</span>، <span class="en">SCIM</span>، نقش‌های دقیق، گزارش تغییرات</td><td class="no">ندارد</td><td class="no">ندارد</td><td class="no">ندارد</td><td class="yes">✓</td></tr>
+    <tr><td>هاب خودمیزبان، دسترس‌پذیری بالا، منطقهٔ داده</td><td class="no">ندارد</td><td class="no">ندارد</td><td class="no">ندارد</td><td class="yes">✓</td></tr>
+    <tr><td>حساب چندمشتری برای آژانس‌ها</td><td class="no">ندارد</td><td class="no">ندارد</td><td>افزونه</td><td class="yes">✓</td></tr>
+    <tr><td>پشتیبانی</td><td>انجمن کاربران</td><td>ایمیل</td><td>با اولویت</td><td>قرارداد با زمان پاسخ</td></tr>
+  </table>
+  </div>
+  <h3 style="margin-top:20px">چه کسی اول می‌خرد</h3>
+  <ul>
+    <li><b>آژانس‌ها و فریلنسرها</b> که سایت مشتریان زیادی را روی چند سرور مجازی میزبانی می‌کنند. همین امروز مشکل را حس می‌کنند
+        و سریع تصمیم می‌گیرند. صفحهٔ وضعیت و گزارش برای مشتری، عامل جذب آن‌هاست.</li>
+    <li><b>تیم‌های کوچک محصول</b> که با <span class="en">Docker Compose</span> کار می‌کنند و تیم زیرساخت ندارند. یک ابزار می‌خواهند، نه پنج‌تا.</li>
+    <li><b>سازمان‌های بزرگ آخر می‌آیند.</b> به <span class="en">SSO</span>، گزارش تغییرات، مدارک انطباق و مذاکرهٔ طولانی نیاز دارند.
+        فقط وقتی برایشان بسازید که مشتریان کوچک‌تر پول می‌دهند.</li>
+  </ul>
+</section>
+
+<!-- 7 -->
+<section id="phases">
+  <h2><span>۷</span>فازها</h2>
+  <p class="lead">ترتیب طوری است که هر فاز به‌تنهایی مفید باشد و اولین مشتریان پولی هرچه زودتر برسند.
+     شمارهٔ نسخه‌ها موقتی است.</p>
+
+  <div class="phase">
+    <h3>فاز ۰: تکمیل نقشهٔ راه عمومی <span class="tag free en">v0.2 – v0.5</span></h3>
+    <p class="goal">هدف: بهترین ابزار رایگان پایش تک‌سرور. این فاز پایگاه کاربری را می‌سازد که بقیهٔ فازها به آن نیاز دارند.</p>
+    <ul>
+      <li>کانال‌های هشدار، تأیید خطا، هشدار گواهی <span class="en">SSL</span>، علت‌یابی، رفع خودکار و شبکهٔ چندسروری، مطابق <code>ROADMAP.md</code></li>
+    </ul>
+  </div>
+
+  <div class="phase">
+    <h3>فاز ۱: امن کردن ایجنت برای سازمان‌ها <span class="tag free en">v0.6</span></h3>
+    <p class="goal">هدف: قبول شدن در بررسی امنیتی. پیش‌نیاز دیگری ندارد.</p>
+    <ul>
+      <li>اجرای پیش‌فرض بدون <span class="en">root</span>؛ پراکسی فقط‌خواندنی مستندشده برای سوکت داکر</li>
+      <li>رفع خودکار به‌طور پیش‌فرض خاموش، با محدودیت، فهرست مجاز و ثبت محلی هر اقدام</li>
+      <li>ایمیج و فایل اجرایی امضاشده، فهرست اجزای نرم‌افزار، فایل اجرایی مستقل و اسکریپت نصب</li>
+      <li>تست یکپارچگی در <span class="en">CI</span>؛ قالب دادهٔ پایدار و نسخه‌دار</li>
+    </ul>
+  </div>
+
+  <div class="phase">
+    <h3>فاز ۲: نسخهٔ اول <span class="en">Buoy Hub</span> <span class="tag paid en">v0.7</span></h3>
+    <p class="goal">هدف: دیدن سرورهای زیاد در یک جا. به پروتکل شبکهٔ <span class="en">v0.5</span> نیاز دارد.</p>
+    <ul>
+      <li>حالت «گزارش به هاب» در ایجنت: <span class="en">HTTPS</span> خروجی، توکن جدا برای هر ایجنت، ذخیره و ارسال</li>
+      <li>هاب به‌صورت یک فایل اجرایی <span class="en">Rust</span> با <span class="en">PostgreSQL</span>؛ شناسهٔ مستأجر در همهٔ جدول‌ها</li>
+      <li>داشبورد وب: سرورها، سایت‌ها، کانتینرها، تاریخچه و رخدادها</li>
+      <li><span class="en">REST API</span> و کلید <span class="en">API</span>؛ ورود محلی با تأیید دومرحله‌ای</li>
+      <li>نسخهٔ آزمایشی خصوصی و رایگان با چند کاربر همراه</li>
+    </ul>
+  </div>
+
+  <div class="phase">
+    <h3>فاز ۳: عرضهٔ پولی <span class="en">Buoy Cloud</span> <span class="tag paid en">v0.8</span></h3>
+    <p class="goal">هدف: اولین درآمد. به فاز ۲ نیاز دارد.</p>
+    <ul>
+      <li>هاب میزبانی‌شده با ثبت‌نام، طرح‌ها و صورت‌حساب (<span class="en">Stripe</span>)</li>
+      <li>نودهای کاوشگر در چند منطقه؛ انواع بررسی بیشتر (<span class="en">TCP</span>، <span class="en">DNS</span>، ضربان، انقضای دامنه)</li>
+      <li>صفحهٔ وضعیت با ایمیل برای مشترکان</li>
+      <li>اپ <span class="en">Slack</span> و <span class="en">Teams</span> با دکمهٔ تأیید؛ پیامک و تماس صوتی</li>
+      <li>عرضهٔ طرح <span class="en">Team</span></li>
+    </ul>
+  </div>
+
+  <div class="phase">
+    <h3>فاز ۴: هشدار تیمی و هوشمندی <span class="tag paid en">v0.9</span></h3>
+    <p class="goal">هدف: طرح <span class="en">Business</span>. به تاریخچهٔ مرکزی فاز ۲ نیاز دارد.</p>
+    <ul>
+      <li>قواعد مسیردهی، برنامهٔ کشیک، ارجاع، بازه‌های تعمیر و وابستگی‌ها</li>
+      <li>یکپارچگی با <span class="en">PagerDuty</span>، <span class="en">Jira</span> و <span class="en">Azure DevOps</span></li>
+      <li>خلاصهٔ رخداد با هوش مصنوعی، تشخیص ناهنجاری و پیش‌بینی ظرفیت</li>
+      <li>گزارش <span class="en">SLO</span> و گزارش ماهانهٔ <span class="en">PDF</span></li>
+      <li>پشتیبانی <span class="en">Kubernetes</span> و چارت <span class="en">Helm</span>؛ ارائه‌دهندهٔ <span class="en">Terraform</span></li>
+    </ul>
+  </div>
+
+  <div class="phase">
+    <h3>فاز ۵: سازمانی <span class="tag ent en">v1.0</span></h3>
+    <p class="goal">هدف: فروش به شرکت‌های بزرگ و تحت مقررات. به مشتریان پولی و هاب پایدار نیاز دارد.</p>
+    <ul>
+      <li><span class="en">SSO</span>، <span class="en">SCIM</span>، نقش‌های دقیق و گزارش تغییرات</li>
+      <li>هاب خودمیزبان با کلید مجوز؛ دسترس‌پذیری بالا؛ پشتیبان‌گیری و بازیابی</li>
+      <li>جدا کردن دریافت داده و ذخیره‌ساز سری زمانی برای ناوگان‌های بزرگ؛ انتشار نتایج تست بار</li>
+      <li>انتخاب منطقهٔ داده، قواعد نگهداری، شروع کار <span class="en">SOC 2</span> یا <span class="en">ISO 27001</span></li>
+      <li>حساب آژانس با برند اختصاصی</li>
+    </ul>
+  </div>
+
+  <div class="phase">
+    <h3>فاز ۶: پلتفرم <span class="tag ent">بعد از <span class="en">v1.0</span></span></h3>
+    <p class="goal">هدف: <span class="en">Buoy</span> به‌عنوان پایه‌ای که دیگران روی آن می‌سازند.</p>
+    <ul>
+      <li>بررسی با مرورگر و بررسی چندمرحله‌ای؛ کاوشگر خصوصی</li>
+      <li>دریافت داده از <span class="en">OpenTelemetry</span> و <span class="en">Prometheus</span>؛ کشف از ارائه‌دهندگان ابر</li>
+      <li>خودکارسازی دستورالعمل‌های رفع با مرحلهٔ تأیید؛ سیستم افزونه برای بررسی‌های سفارشی</li>
+      <li>حضور در بازارچه‌های <span class="en">AWS</span> و <span class="en">Azure</span> و برنامهٔ همکاران</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 8 -->
+<section id="risks">
+  <h2><span>۸</span>ریسک‌ها و تصمیم‌های باز</h2>
+  <div class="grid">
+    <div class="card risk">
+      <h3>دسترسی <span class="en">root</span> و سوکت داکر</h3>
+      <p>ایجنت امروز با <span class="en">root</span> و سوکت داکر اجرا می‌شود و ری‌استارت خودکار این را حساس‌تر می‌کند.
+         بسیاری از تیم‌های امنیتی آن را رد می‌کنند. فاز ۱ باید قبل از هر گفت‌وگوی سازمانی این را حل کند.</p>
+    </div>
+    <div class="card risk">
+      <h3>از دست رفتن هویت «کوچک»</h3>
+      <p>هر قابلیت هاب وسوسه می‌کند که ایجنت بزرگ‌تر شود. برای ایجنت سقف سخت اندازه (ایمیج و رم) بگذارید
+         و آن را در <span class="en">CI</span> بررسی کنید.</p>
+    </div>
+    <div class="card risk">
+      <h3>بازار شلوغ</h3>
+      <p>پایش در دسترس بودن سایت، ابزارهای ارزان و رایگان زیادی دارد. <span class="en">Buoy</span> باید ترکیب را بفروشد:
+         سایت، سرور، علت و رفع در یک ابزار؛ نه فقط بررسی در دسترس بودن.</p>
+    </div>
+    <div class="card risk">
+      <h3>ابزار پایش نباید از کار بیفتد</h3>
+      <p><span class="en">Buoy Cloud</span> باید از چیزی که پایش می‌کند پایدارتر باشد: چند منطقه، ناظر بیرونی برای خودش
+         و صفحهٔ وضعیت عمومی برای خود <span class="en">Buoy</span>.</p>
+    </div>
+    <div class="card risk">
+      <h3>تیم کوچک، برنامهٔ بزرگ</h3>
+      <p>این برنامه چند سال کار است. فازهای ۰ تا ۳ کافی‌اند تا معلوم شود مردم پول می‌دهند یا نه.
+         دربارهٔ فازهای بعدی با دادهٔ واقعی مشتریان تصمیم بگیرید.</p>
+    </div>
+    <div class="card risk">
+      <h3>دادهٔ مشتری و هوش مصنوعی</h3>
+      <p>خطوط لاگ ممکن است دادهٔ خصوصی داشته باشند. خلاصه‌سازی با هوش مصنوعی باید اختیاری باشد
+         و اطلاعات محرمانه قبل از خروج از سرور پوشانده شود.</p>
+    </div>
+  </div>
+
+  <h3 style="margin-top:22px">تصمیم‌هایی که باید قبل از فاز ۲ گرفته شوند</h3>
+  <div class="wrap">
+  <table>
+    <tr><th>پرسش</th><th>پیشنهاد</th></tr>
+    <tr><td>مجوز هاب</td><td>در شروع کد بسته؛ باز کردن آن در آینده ساده‌تر از پس گرفتن یک مجوز باز است</td></tr>
+    <tr><td>زبان هاب</td><td><span class="en">Rust</span>، با کد مشترک با ایجنت (بررسی‌ها، انواع داده، پروتکل)</td></tr>
+    <tr><td>فناوری داشبورد وب</td><td><span class="en">React</span> با <span class="en">TanStack</span>، مثل پنل مدیریت <span class="en">Ijary</span>، برای استفاده از مهارت موجود</td></tr>
+    <tr><td>اول ابری یا اول خودمیزبان</td><td>اول ابری: بهبود سریع‌تر و درآمد ثابت؛ هاب خودمیزبان در فاز ۵</td></tr>
+    <tr><td>مشارکت در کد ایجنت</td><td>قبل از ساخت هاب، توافق‌نامهٔ مشارکت‌کننده اضافه شود تا کد مشترک در هر دو محصول قابل استفاده بماند</td></tr>
+    <tr><td>نام و علامت تجاری</td><td>قبل از هزینه برای برند، بررسی شود که نام <span class="en">Buoy</span> برای استفادهٔ تجاری آزاد است</td></tr>
+    <tr><td>شرکت و مسائل حقوقی</td><td>شرایط استفاده، سیاست حریم خصوصی و توافق‌نامهٔ پردازش داده قبل از عرضهٔ پولی لازم است</td></tr>
+  </table>
+  </div>
+
+  <h3 style="margin-top:22px">نشانه‌های موفقیت</h3>
+  <ul>
+    <li>فاز ۰ و ۱: تعداد دریافت ایمیج، ستاره‌های <span class="en">GitHub</span> و مشارکت‌کنندگان بیرونی رو به رشد است</li>
+    <li>فاز ۲: کاربران آزمایشی بیش از یک سرور وصل می‌کنند و هر هفته برمی‌گردند</li>
+    <li>فاز ۳: تبدیل کاربر رایگان به پولی و اولین مشتریانی که سه ماه می‌مانند</li>
+    <li>فاز ۴ و ۵: حساب‌های بزرگ‌تر، لغو اشتراک کم و اولین آزمایش سازمانی</li>
+  </ul>
+</section>
+
+<footer>
+  <span class="en">Buoy</span>: پیش‌نویس داخلی برنامه‌ریزی. تعهد نیست و بخشی از نقشهٔ راه عمومی هم نیست.
+</footer>
+
+</main>
+</body>
+</html>

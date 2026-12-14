@@ -19,6 +19,7 @@ mod monitor;
 mod report;
 mod templates;
 mod ui;
+mod usage_alert;
 
 use anyhow::Result;
 
@@ -133,7 +134,7 @@ async fn serve(settings: config::Settings) -> Result<()> {
         if has_host { "on" } else { "off" },
     );
 
-    let sampler = tokio::spawn(metrics::run_sampler(settings.monitoring.clone()));
+    let sampler = tokio::spawn(metrics::run_sampler(settings.clone()));
     let monitor = tokio::spawn(monitor::run(settings));
 
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;

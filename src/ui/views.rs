@@ -1,6 +1,6 @@
 //! Rendering of the tabs.
 
-use super::app::{App, TABS};
+use super::app::{ALERT_ROWS, App, TABS};
 use crate::docker::ContainerUsage;
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use ratatui::Frame;
@@ -54,7 +54,8 @@ pub fn draw(f: &mut Frame, app: &App) {
         2 => containers(f, body, app),
         3 => history(f, body, app),
         4 => email(f, body, app),
-        _ => config(f, body, app),
+        5 => config(f, body, app),
+        _ => alerts(f, body, app),
     }
 
     let help = match app.tab {
@@ -64,11 +65,13 @@ pub fn draw(f: &mut Frame, app: &App) {
         3 => "h change range (1h / 6h / 24h)",
         4 if app.email_editing => "type recipients · Enter/Esc done",
         4 => "e edit recipients · s switch email type · Enter send",
+        6 if app.alert_edit.is_some() => "type a number · Enter save · Esc cancel",
+        6 => "↑↓ select · e/Enter change · d back to the config value",
         _ => "",
     };
     let footer = Line::from(vec![
         Span::styled(
-            " 1-6/Tab switch · q quit ",
+            " 1-7/Tab switch · q quit ",
             Style::new().fg(Color::Black).bg(Color::DarkGray),
         ),
         Span::raw("  "),
@@ -1177,6 +1180,10 @@ fn config(f: &mut Frame, area: Rect, app: &App) {
         kv("Enabled", m.enabled.to_string()),
         kv("Sample every", format!("{}s", m.sample_seconds)),
         kv("Keep history", format!("{}h", m.history_hours)),
+        kv(
+            "Alert limits",
+            crate::usage_alert::limits_text(&app.alert_limits()),
+        ),
         kv("Host /proc", m.host_proc_path.clone()),
         kv("Host root", m.host_root_path.clone()),
         kv("Docker", m.docker_endpoint.clone()),
@@ -1253,6 +1260,127 @@ fn config(f: &mut Frame, area: Rect, app: &App) {
     .header(header(&["Domain", "Container", "Expects"]))
     .block(Block::bordered().title(format!(" Monitored domains ({}) ", targets.len())));
     f.render_widget(table, right);
+}
+
+// ───────────────────────────── 7. Usage alerts ─────────────────────────────
+
+fn alerts(f: &mut Frame, area: Rect, app: &App) {
+    let [limits_area, history_area] =
+        Layout::vertical([Constraint::Length(8), Constraint::Min(4)]).areas(area);
+
+    let limits = app.alert_limits();
+    let now = app.host.as_ref().map(|h| {
+        [
+            (h.cpu_percent, limits.cpu_alert_percent),
+            (h.mem_percent(), limits.memory_alert_percent),
+            (h.disk_percent(), limits.disk_alert_percent),
+        ]
+    });
+    let rows = ALERT_ROWS.iter().enumerate().map(|(i, name)| {
+        let value = app.alert_value(i);
+        let editing = app.alert_sel == i && app.alert_edit.is_some();
+        let value_cell = match (&app.alert_edit, editing, i, value) {
+            (Some(input), true, 3, _) => Cell::from(format!("{input}▏ min")).yellow().bold(),
+            (Some(input), true, _, _) => Cell::from(format!("{input}▏ %")).yellow().bold(),
+            (_, _, 3, _) => Cell::from(match limits.alert_after_seconds {
+                0 => "none".to_string(),
+                s if s.is_multiple_of(60) => format!("{} min", s / 60),
+                s => format!("{s}s"),
+            }),
+            (_, _, _, 0) => Cell::from("off").dark_gray(),
+            (_, _, _, v) => Cell::from(format!("{v}%")),
+        };
+        let now_cell = match now.and_then(|n| n.get(i).copied()) {
+            Some((used, limit)) if limit > 0 && used >= f64::from(limit) => {
+                Cell::from(format!("{used:.1}%  above the limit"))
+                    .red()
+                    .bold()
+            }
+            Some((used, _)) => Cell::from(format!("{used:.1}%")).green(),
+            None if i == 3 => Cell::from(""),
+            None => Cell::from("…").dark_gray(),
+        };
+        Row::new(vec![
+            Cell::from(name.to_string()),
+            value_cell,
+            now_cell,
+            if app.alert_changed_here(i) {
+                Cell::from("set here").fg(ACCENT)
+            } else {
+                Cell::from("config").dark_gray()
+            },
+        ])
+    });
+    let to = if app.settings.email_enabled() {
+        format!(
+            "emails go to {}",
+            app.settings.health_check.recipients.join(", ")
+        )
+    } else {
+        "email not configured, alerts go to the log only".to_string()
+    };
+    let table = Table::new(
+        rows,
+        [
+            Constraint::Length(20),
+            Constraint::Length(12),
+            Constraint::Length(26),
+            Constraint::Min(8),
+        ],
+    )
+    .header(header(&["Setting", "Value", "Now", "From"]))
+    .row_highlight_style(Style::new().add_modifier(Modifier::REVERSED))
+    .block(Block::bordered().title(format!(" Usage alert limits — {to} ")));
+    let mut state = TableState::default().with_selected(Some(app.alert_sel));
+    f.render_stateful_widget(table, limits_area, &mut state);
+
+    let email_on = app.settings.email_enabled();
+    let events = &app.usage_history.events;
+    let rows: Vec<Row> = events
+        .iter()
+        .rev()
+        .map(|e| {
+            Row::new(vec![
+                Cell::from(local(e.time_utc, "%Y-%m-%d %H:%M")),
+                if e.kind == "HIGH" {
+                    Cell::from("HIGH").red().bold()
+                } else {
+                    Cell::from("RECOVERED").green().bold()
+                },
+                Cell::from(e.resource.clone()),
+                Cell::from(format!("{:.1}%", e.value)),
+                Cell::from(format!("{}%", e.limit)).fg(Color::Gray),
+                if e.email_sent {
+                    Cell::from("sent").green()
+                } else if !email_on {
+                    Cell::from("-").dark_gray()
+                } else {
+                    Cell::from("failed").red()
+                },
+            ])
+        })
+        .collect();
+    let title = if rows.is_empty() {
+        " Previous alerts — none yet ".to_string()
+    } else {
+        format!(" Previous alerts ({}) ", rows.len())
+    };
+    let table = Table::new(
+        rows,
+        [
+            Constraint::Length(18),
+            Constraint::Length(11),
+            Constraint::Length(10),
+            Constraint::Length(9),
+            Constraint::Length(7),
+            Constraint::Min(7),
+        ],
+    )
+    .header(header(&[
+        "Time", "Event", "Resource", "Usage", "Limit", "Email",
+    ]))
+    .block(Block::bordered().title(title));
+    f.render_widget(table, history_area);
 }
 
 // ───────────────────────────── helpers ─────────────────────────────

@@ -1,6 +1,7 @@
 //! HTML email bodies. Table layout + inline styles so they render in Gmail/Outlook.
 
 use crate::checker::CheckResult;
+use crate::usage_alert::{Changes, Reading};
 use chrono::{DateTime, Utc};
 use html_escape::encode_text as esc;
 
@@ -106,6 +107,98 @@ pub fn alert(down: &[CheckResult], up: &[CheckResult]) -> String {
     }
 
     layout(&body)
+}
+
+fn readings_text(items: &[Reading]) -> String {
+    items
+        .iter()
+        .map(Reading::text)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+pub fn usage_alert_subject(changes: &Changes, hostname: &str) -> String {
+    let (prefix, items) = if !changes.high.is_empty() {
+        ("🚨 HIGH USAGE", &changes.high)
+    } else {
+        ("✅ RECOVERED", &changes.recovered)
+    };
+    let host = if hostname.trim().is_empty() {
+        String::new()
+    } else {
+        format!(" — {}", hostname.trim())
+    };
+    format!("{prefix}: {}{host}", readings_text(items))
+}
+
+pub fn usage_alert(changes: &Changes, hostname: &str) -> String {
+    let host = esc(hostname.trim());
+    let on = if host.is_empty() {
+        String::new()
+    } else {
+        format!(" on {host}")
+    };
+    let mut body = String::new();
+
+    if !changes.high.is_empty() {
+        body += &banner(
+            DANGER,
+            DANGER_DARK,
+            "🚨",
+            "HIGH USAGE",
+            &format!("Server usage is high{on}"),
+            "Above the configured limit",
+        );
+        body += &section_title("Above limit", DANGER);
+        for r in &changes.high {
+            body += &usage_card(r, DANGER, DANGER_SOFT, "HIGH");
+        }
+    }
+
+    if !changes.recovered.is_empty() {
+        if changes.high.is_empty() {
+            body += &banner(
+                SUCCESS,
+                SUCCESS_DARK,
+                "✅",
+                "RECOVERED",
+                &format!("Server usage is back to normal{on}"),
+                "No action needed",
+            );
+        }
+        body += &section_title("Back under limit", SUCCESS);
+        for r in &changes.recovered {
+            body += &usage_card(r, SUCCESS, SUCCESS_SOFT, "OK");
+        }
+    }
+
+    layout(&body)
+}
+
+fn usage_card(r: &Reading, color: &str, soft: &str, badge: &str) -> String {
+    let name = r.resource.label();
+    let value = r.value;
+    let limit = r.limit;
+    let time = local_time(Utc::now());
+    format!(
+        r#"
+<tr><td style="padding:6px 32px;{FONT}">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:{soft};border:1px solid {color}33;border-left:5px solid {color};border-radius:8px">
+    <tr><td style="padding:14px 16px">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
+        <td style="font-size:12px;color:#6b7280">Resource</td>
+        <td align="right"><span style="background:{color};color:#fff;font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px">{badge}</span></td>
+      </tr></table>
+      <div style="font-family:Consolas,Menlo,monospace;font-size:17px;font-weight:700;color:#111827;margin:2px 0 8px">{name} {value:.1}%</div>
+      <table role="presentation" cellspacing="0" cellpadding="0" style="font-size:13px;color:#374151;line-height:1.7">
+        <tr><td style="color:#6b7280;padding-right:12px">Limit</td><td><b>{limit}%</b></td></tr>
+        <tr><td style="color:#6b7280;padding-right:12px">Checked</td><td>{time}</td></tr>
+      </table>
+    </td></tr>
+  </table>
+</td></tr>
+"#
+    )
 }
 
 /// Sample data used by the "sample alert" test email and the preview command.
@@ -255,6 +348,37 @@ mod tests {
         assert!(html.contains("&lt;script&gt;") && !html.contains("<script>"));
         assert!(alert_subject(&down, &up).starts_with("🚨 DOWN: 2 service(s)"));
         assert!(alert_subject(&[], &up).starts_with("✅ RECOVERED: 1 service(s)"));
+    }
+
+    #[test]
+    fn usage_alert_names_resource_limit_and_host() {
+        use crate::usage_alert::Resource;
+        let reading = |resource, value| Reading {
+            resource,
+            value,
+            limit: 90,
+        };
+        let high = Changes {
+            high: vec![reading(Resource::Cpu, 96.4), reading(Resource::Disk, 91.0)],
+            recovered: vec![],
+        };
+        assert_eq!(
+            usage_alert_subject(&high, "web-1"),
+            "🚨 HIGH USAGE: CPU 96% (limit 90%), Disk 91% (limit 90%) — web-1"
+        );
+        let html = usage_alert(&high, "<web>");
+        assert!(html.contains("HIGH USAGE") && html.contains("CPU 96.4%"));
+        assert!(html.contains("&lt;web&gt;") && !html.contains("<web>"));
+
+        let ok = Changes {
+            high: vec![],
+            recovered: vec![reading(Resource::Memory, 40.0)],
+        };
+        assert_eq!(
+            usage_alert_subject(&ok, ""),
+            "✅ RECOVERED: RAM 40% (limit 90%)"
+        );
+        assert!(usage_alert(&ok, "").contains("back to normal"));
     }
 
     #[test]

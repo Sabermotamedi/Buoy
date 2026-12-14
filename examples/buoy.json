@@ -26,6 +26,10 @@
   "Monitoring": {
     "Enabled": true,
     "SampleSeconds": 60,
-    "HistoryHours": 24
+    "HistoryHours": 24,
+    "CpuAlertPercent": 90,
+    "MemoryAlertPercent": 90,
+    "DiskAlertPercent": 90,
+    "AlertAfterSeconds": 300
   }
 }
