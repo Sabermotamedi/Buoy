@@ -173,6 +173,7 @@ Check what Buoy actually uses (secrets masked): `docker exec buoy buoy check-con
 | `HealthCheck.Recipients[]` | – | Alert email recipients; empty = log only |
 | `HealthCheck.Ignore[]` | – | Sites not to check: URL, host or container name, `*` wildcard (also `i` in the UI) |
 | `HealthCheck.MaxEvents` | `200` | Alert history kept in the report |
+| `HealthCheck.DiscoveredHealthPath` | `/health` | Discovered sites only: also checked when `/` answers 404; a 200 there counts as up. Empty = off |
 | `EmailSender.Host` / `Port` | – / `587` | SMTP server (STARTTLS when `EnableSSL` is true) |
 | `EmailSender.UserName` / `Password` | – | SMTP credentials — prefer env vars / `.env` |
 | `EmailSender.FromEmail` / `FromName` | – | Sender |

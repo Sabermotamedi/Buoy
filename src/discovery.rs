@@ -287,6 +287,7 @@ pub fn merge(configured: &[DomainTarget], found: &[Found]) -> Vec<DomainTarget> 
             out.push(DomainTarget {
                 url: f.url.clone(),
                 container: f.container.clone(),
+                discovered: true,
                 local: true,
                 ..Default::default()
             });
@@ -928,6 +929,9 @@ mod tests {
             ..Default::default()
         }];
         assert!(!merge(&other, &found)[0].local);
+        // Only sites that are not in the config get the discovered rules (e.g. the /health fallback).
+        let marked: Vec<bool> = merged.iter().map(|d| d.discovered).collect();
+        assert_eq!(marked, [false, true]);
     }
 
     #[test]

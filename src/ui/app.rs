@@ -370,6 +370,7 @@ impl App {
                 out.push(DomainTarget {
                     url: url.clone(),
                     container: container.clone(),
+                    discovered: true,
                     local: true,
                     ..Default::default()
                 });

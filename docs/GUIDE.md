@@ -232,8 +232,13 @@ Discovery__CaddyPaths__0=/srv/caddy/Caddyfile
 > the public address cannot be connected to, it checks the site against this server directly (same name,
 > certificate and `Host` header) and shows the answer with "(via this server)". No `extra_hosts` needed.
 
-> Discovered URLs are expected to answer `200`. For a site that normally answers something else, add it to
-> `HealthCheck.Domains` with its `ExpectedStatus` (or ignore it).
+> Discovered URLs are expected to answer `200` at `/`. An API often has no page there and answers `404`;
+> for a discovered site Buoy then also asks `/health`, and a `200` there counts as up (shown as
+> `200 OK at /health (/ is 404)`). Change the path with `HealthCheck.DiscoveredHealthPath`; empty turns it off.
+>
+> A `404` at both stays DOWN, because a proxy also answers `404` when the container behind a site is gone.
+> For a site that normally answers something else, add it to `HealthCheck.Domains` with its own URL or
+> `ExpectedStatus` (or ignore it). Sites in `HealthCheck.Domains` are checked exactly as written.
 
 ### Ignore sites (config or UI)
 
@@ -461,6 +466,7 @@ services:
 | `HealthCheck.FollowRedirects` | `true` | Follow up to 5 redirects |
 | `HealthCheck.Recipients[]` | – | Alert recipients; empty = alerts in the log only |
 | `HealthCheck.MaxEvents` | `200` | Number of past alerts kept |
+| `HealthCheck.DiscoveredHealthPath` | `/health` | Discovered sites only: also checked when `/` answers `404`; a `200` there counts as up. Empty = off |
 | `EmailSender.Host` | – | SMTP server |
 | `EmailSender.Port` | `587` | SMTP port |
 | `EmailSender.EnableSSL` | `true` | Use STARTTLS |
@@ -551,7 +557,7 @@ goes down.
 | Containers tab is empty | The Docker socket mount is missing. |
 | Disk shows 0 or the wrong disk | The `/:/host/root:ro` mount is missing. |
 | A URL is DOWN with `failed to lookup address` | DNS: the name does not exist or the server cannot resolve it. Test with `curl -I <url>` on the server. |
-| A URL you know is fine shows `404`/`401` | It answers something other than `200`. Use a health endpoint, or set `ExpectedStatus`. |
+| A URL you know is fine shows `404`/`401` | It answers something other than `200` (and, for a discovered site, `/health` does not answer `200` either). Add it to `HealthCheck.Domains` with a health endpoint, or set `ExpectedStatus`. |
 | Times in the UI or emails are wrong | Set `App.TimeZone`. |
 | `the input device is not a TTY` when opening the UI | Use `docker exec -it` (with `-it`). |
 

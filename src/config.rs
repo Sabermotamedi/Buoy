@@ -54,6 +54,9 @@ pub struct HealthCheckOptions {
     /// Sites ignored in the UI (default `<DataDir>/ignored.json`).
     pub ignore_path: String,
     pub max_events: usize,
+    /// For sites found by discovery: when `/` answers 404, this path is checked too and a 200 there
+    /// counts as up (an API without a page at `/`). Empty = off.
+    pub discovered_health_path: String,
 }
 
 impl Default for HealthCheckOptions {
@@ -68,6 +71,7 @@ impl Default for HealthCheckOptions {
             ignore: vec![],
             ignore_path: String::new(),
             max_events: 200,
+            discovered_health_path: "/health".into(),
         }
     }
 }
@@ -79,6 +83,10 @@ pub struct DomainTarget {
     pub container: String,
     /// Status code that counts as healthy.
     pub expected_status: u16,
+    /// Found by discovery and not in the config: the checker may also try
+    /// `HealthCheck.DiscoveredHealthPath`. Not part of the config file.
+    #[serde(skip)]
+    pub discovered: bool,
     /// Served by this server (found by discovery): if the public address cannot be reached from here
     /// (hairpin NAT), the check is retried against this server directly. Not part of the config file.
     #[serde(skip)]
@@ -91,6 +99,7 @@ impl Default for DomainTarget {
             url: String::new(),
             container: String::new(),
             expected_status: 200,
+            discovered: false,
             local: false,
         }
     }
@@ -330,6 +339,12 @@ pub fn validate(s: &Settings) -> Result<()> {
     if s.health_check.interval_seconds == 0 {
         errors.push("HealthCheck.IntervalSeconds must be > 0".into());
     }
+    let health_path = s.health_check.discovered_health_path.trim();
+    if !health_path.is_empty() && !health_path.starts_with('/') {
+        errors.push(format!(
+            "HealthCheck.DiscoveredHealthPath '{health_path}' must start with / (or be empty to turn it off)"
+        ));
+    }
     if s.health_check.timeout_seconds == 0 {
         errors.push("HealthCheck.TimeoutSeconds must be > 0".into());
     }
@@ -486,6 +501,14 @@ mod tests {
         let err = validate(&s).unwrap_err().to_string();
         assert!(err.contains("is not an http(s) URL"));
         assert!(err.contains("EmailSender.Host is empty"));
+
+        let mut s = Settings::default();
+        assert_eq!(s.health_check.discovered_health_path, "/health");
+        s.health_check.discovered_health_path = "healthz".into();
+        let err = validate(&s).unwrap_err().to_string();
+        assert!(err.contains("DiscoveredHealthPath 'healthz' must start with /"));
+        s.health_check.discovered_health_path = String::new();
+        assert!(validate(&s).is_ok());
     }
 
     #[test]

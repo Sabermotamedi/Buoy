@@ -6,6 +6,11 @@
 //! server directly (loopback, then the container's default gateway = the Docker host), with the same
 //! host name, TLS certificate check and `Host` header. The result says "(via this server)". Hosts that
 //! needed it are remembered, so later checks go there first.
+//!
+//! Sites found by discovery are checked at `/`. An API often has no page there and answers 404, so
+//! for these sites a 404 at `/` is followed by a request to `HealthCheck.DiscoveredHealthPath`
+//! (default `/health`); a 200 there counts as up. A 404 alone stays down: a proxy answers 404 too
+//! when the container behind a site is gone.
 
 use crate::config::{DomainTarget, HealthCheckOptions};
 use chrono::{DateTime, Utc};
@@ -35,7 +40,12 @@ pub struct Checker {
     local_addrs: Vec<IpAddr>,
     /// Hosts that answered only via this server.
     via_local: Arc<Mutex<HashSet<String>>>,
+    /// Second path for discovered sites whose `/` answers 404. Empty = off.
+    health_path: String,
 }
+
+/// Status code + reason, or the error text, and how long it took.
+type Outcome = (Result<(u16, String), String>, Duration);
 
 /// Why a fetch failed: `connect` errors may be hairpin NAT, everything else is a real answer.
 struct FetchError {
@@ -73,6 +83,7 @@ impl Checker {
             follow_redirects: opt.follow_redirects,
             local_addrs,
             via_local: Arc::default(),
+            health_path: opt.discovered_health_path.trim().to_string(),
         })
     }
 
@@ -90,40 +101,23 @@ impl Checker {
     }
 
     pub async fn check(&self, domain: &DomainTarget) -> CheckResult {
-        let started = Instant::now();
-        let deadline = started + self.timeout;
+        let deadline = Instant::now() + self.timeout;
         let host = crate::discovery::host_of(&domain.url).filter(|_| domain.local);
-        let remembered = host
-            .as_ref()
-            .is_some_and(|h| self.via_local.lock().unwrap().contains(h));
 
-        let mut outcome = None;
-        if let (true, Some(h)) = (remembered, &host) {
-            outcome = self.fetch_local(&domain.url, h, deadline).await;
-            if outcome.is_none() {
-                self.via_local.lock().unwrap().remove(h);
+        let (mut result, mut took) = self.route(&domain.url, host.as_ref(), deadline).await;
+        if let (Ok((404, _)), Some(health_url)) = (&result, self.health_url(domain)) {
+            let (second, more) = self.route(&health_url, host.as_ref(), deadline).await;
+            took += more;
+            if let Ok((200, reason)) = second {
+                // "OK (via this server)" -> "OK at /health (/ is 404) (via this server)"
+                let (reason, via) = match reason.strip_suffix(VIA_LOCAL) {
+                    Some(r) => (r.to_string(), VIA_LOCAL),
+                    None => (reason, ""),
+                };
+                let text = format!("{reason} at {} (/ is 404){via}", self.health_path);
+                result = Ok((200, text));
             }
         }
-        let outcome = match outcome {
-            Some(o) => o,
-            None => {
-                let start = Instant::now();
-                let public = self.fetch_until(&self.client, &domain.url, deadline).await;
-                match (public, &host) {
-                    (Err(e), Some(h)) if e.connect => {
-                        match self.fetch_local(&domain.url, h, deadline).await {
-                            Some(o) => {
-                                self.via_local.lock().unwrap().insert(h.clone());
-                                o
-                            }
-                            None => (Err(e.text), start.elapsed()),
-                        }
-                    }
-                    (r, _) => (r.map_err(|e| e.text), start.elapsed()),
-                }
-            }
-        };
-        let (result, took) = outcome;
 
         let (healthy, detail) = match result {
             Ok((code, reason)) => (code == domain.expected_status, format!("{code} {reason}")),
@@ -140,13 +134,46 @@ impl Checker {
         }
     }
 
+    /// The second URL to try for a discovered site checked at `/`. None when it does not apply.
+    fn health_url(&self, domain: &DomainTarget) -> Option<String> {
+        if !domain.discovered || self.health_path.is_empty() {
+            return None;
+        }
+        let url = reqwest::Url::parse(&domain.url).ok()?;
+        if url.path() != "/" || url.query().is_some() {
+            return None;
+        }
+        url.join(&self.health_path).ok().map(String::from)
+    }
+
+    /// One request: via this server for hosts that needed it before, else the public address, with
+    /// this server as the retry when the public address cannot be connected to (local sites only).
+    async fn route(&self, url: &str, host: Option<&String>, deadline: Instant) -> Outcome {
+        let remembered = host.is_some_and(|h| self.via_local.lock().unwrap().contains(h));
+        if let (true, Some(h)) = (remembered, host) {
+            match self.fetch_local(url, h, deadline).await {
+                Some(o) => return o,
+                None => {
+                    self.via_local.lock().unwrap().remove(h);
+                }
+            }
+        }
+        let start = Instant::now();
+        let public = self.fetch_until(&self.client, url, deadline).await;
+        match (public, host) {
+            (Err(e), Some(h)) if e.connect => match self.fetch_local(url, h, deadline).await {
+                Some(o) => {
+                    self.via_local.lock().unwrap().insert(h.clone());
+                    o
+                }
+                None => (Err(e.text), start.elapsed()),
+            },
+            (r, _) => (r.map_err(|e| e.text), start.elapsed()),
+        }
+    }
+
     /// Fetch through this server's own addresses. `None` if none of them could be connected to.
-    async fn fetch_local(
-        &self,
-        url: &str,
-        host: &str,
-        deadline: Instant,
-    ) -> Option<(Result<(u16, String), String>, Duration)> {
+    async fn fetch_local(&self, url: &str, host: &str, deadline: Instant) -> Option<Outcome> {
         for ip in &self.local_addrs {
             // The port is taken from the URL; only the address is overridden.
             let Ok(client) = Self::builder(self.timeout)
@@ -265,5 +292,107 @@ mod tests {
                      eth0\t00000000\t010011AC\t0003\t0\t0\t0\t00000000\n";
         assert_eq!(default_gateway(route), Some(Ipv4Addr::new(172, 17, 0, 1)));
         assert_eq!(default_gateway("Iface\tDestination\tGateway\n"), None);
+    }
+
+    /// A local HTTP server that answers with `status(path)` and records the paths asked for.
+    fn serve(status: fn(&str) -> u16) -> (String, Arc<Mutex<Vec<String>>>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let seen = Arc::new(Mutex::new(vec![]));
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut request = vec![];
+                let mut buf = [0u8; 1024];
+                while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match stream.read(&mut buf) {
+                        Ok(n) if n > 0 => request.extend_from_slice(&buf[..n]),
+                        _ => break,
+                    }
+                }
+                let text = String::from_utf8_lossy(&request).to_string();
+                let path = text.split_whitespace().nth(1).unwrap_or("").to_string();
+                let code = status(&path);
+                log.lock().unwrap().push(path);
+                let reason = match code {
+                    200 => "OK",
+                    404 => "Not Found",
+                    _ => "Internal Server Error",
+                };
+                let _ = stream.write_all(
+                    format!(
+                        "HTTP/1.1 {code} {reason}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    )
+                    .as_bytes(),
+                );
+            }
+        });
+        (base, seen)
+    }
+
+    fn target(url: &str, discovered: bool) -> DomainTarget {
+        DomainTarget {
+            url: url.into(),
+            discovered,
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn discovered_site_with_404_root_is_up_when_health_answers() {
+        let checker = Checker::new(&HealthCheckOptions::default()).unwrap();
+
+        // An API: nothing at /, 200 at /health.
+        let (base, seen) = serve(|p| if p == "/health" { 200 } else { 404 });
+        let r = checker.check(&target(&base, true)).await;
+        assert!(r.healthy);
+        assert_eq!(r.detail, "200 OK at /health (/ is 404)");
+        assert_eq!(r.url, base, "the site keeps its URL in the report");
+        assert_eq!(*seen.lock().unwrap(), ["/", "/health"]);
+
+        // The same site written in the config is checked exactly as configured.
+        seen.lock().unwrap().clear();
+        let r = checker.check(&target(&base, false)).await;
+        assert!(!r.healthy);
+        assert_eq!(r.detail, "404 Not Found");
+        assert_eq!(*seen.lock().unwrap(), ["/"]);
+
+        // Turned off with an empty path.
+        seen.lock().unwrap().clear();
+        let off = Checker::new(&HealthCheckOptions {
+            discovered_health_path: String::new(),
+            ..Default::default()
+        })
+        .unwrap();
+        assert!(!off.check(&target(&base, true)).await.healthy);
+        assert_eq!(*seen.lock().unwrap(), ["/"]);
+    }
+
+    #[tokio::test]
+    async fn health_path_is_tried_only_after_a_404() {
+        let checker = Checker::new(&HealthCheckOptions::default()).unwrap();
+
+        // / works: no second request.
+        let (base, seen) = serve(|_| 200);
+        let r = checker.check(&target(&base, true)).await;
+        assert!(r.healthy);
+        assert_eq!(r.detail, "200 OK");
+        assert_eq!(*seen.lock().unwrap(), ["/"]);
+
+        // 404 everywhere (e.g. the proxy answers for a site whose container is gone): down.
+        let (base, seen) = serve(|_| 404);
+        let r = checker.check(&target(&base, true)).await;
+        assert!(!r.healthy);
+        assert_eq!(r.detail, "404 Not Found");
+        assert_eq!(*seen.lock().unwrap(), ["/", "/health"]);
+
+        // A server error is a real answer: down, and /health is not asked.
+        let (base, seen) = serve(|p| if p == "/health" { 200 } else { 500 });
+        let r = checker.check(&target(&base, true)).await;
+        assert!(!r.healthy);
+        assert_eq!(r.detail, "500 Internal Server Error");
+        assert_eq!(*seen.lock().unwrap(), ["/"]);
     }
 }

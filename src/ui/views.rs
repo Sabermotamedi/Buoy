@@ -1241,7 +1241,11 @@ fn config(f: &mut Frame, area: Rect, app: &App) {
             if let Some(r) = ignored {
                 Cell::from(format!("ignored ({})", r.label())).dark_gray()
             } else if !configured {
-                Cell::from("200 auto").fg(ACCENT)
+                Cell::from(match h.discovered_health_path.trim() {
+                    "" => "200 auto".to_string(),
+                    path => format!("200 auto, or {path}"),
+                })
+                .fg(ACCENT)
             } else if d.expected_status == 200 {
                 Cell::from("200").dark_gray()
             } else {
