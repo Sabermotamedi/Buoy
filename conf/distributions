@@ -1,0 +1,6 @@
+Origin: Buoy
+Label: Buoy
+Codename: stable
+Components: main
+Architectures: amd64 arm64
+SignWith: A783290C741F2E69D07F9CC16A14323374775C18
