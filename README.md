@@ -4,6 +4,7 @@
 comes back), and watches your server and Docker containers — with an `htop`-style terminal UI.
 
 - **Tiny:** one static binary, **~3 MB RAM**, **~8 MB Docker image**, near-zero CPU
+- **Easy install:** `sudo apt install buoy` on Debian / Ubuntu, or one `docker run`
 - **Website checks:** status code, redirects, timeouts, expected status per URL, container name per URL
 - **Auto-discovery:** finds your sites in nginx / Caddy configs and Traefik, nginx-proxy and Caddy Docker labels —
   no need to list every URL (`buoy discover`)
@@ -21,8 +22,24 @@ comes back), and watches your server and Docker containers — with an `htop`-st
 📖 **New here? Read the full [User Guide](https://github.com/Sabermotamedi/Buoy/blob/main/docs/GUIDE.md)** — install, configure websites and email, server
 monitoring, the terminal UI, updates and troubleshooting.
 
+Two ways to install: **apt** (Debian / Ubuntu, no Docker needed) or **Docker**.
 
-### Website checks only (one command)
+### Install with apt (Debian / Ubuntu)
+
+```bash
+curl -fsSL https://sabermotamedi.github.io/Buoy/key.gpg | sudo tee /usr/share/keyrings/buoy.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/buoy.gpg] https://sabermotamedi.github.io/Buoy stable main" | sudo tee /etc/apt/sources.list.d/buoy.list
+sudo apt update && sudo apt install buoy
+```
+
+Buoy starts as a systemd service and already watches the server and the sites it discovers. Open the UI with
+`sudo buoy ui`. For your own URLs and email alerts, edit `/etc/buoy/buoy.json` and run
+`sudo systemctl restart buoy`. Updates come with `sudo apt upgrade`.
+
+Prefer a single file? Download `buoy_amd64.deb` or `buoy_arm64.deb` from the
+[latest release](https://github.com/Sabermotamedi/Buoy/releases/latest) and run `sudo apt install ./buoy_amd64.deb`.
+
+### Docker: website checks only (one command)
 
 ```bash
 docker run -d --name buoy --restart unless-stopped \
@@ -221,18 +238,6 @@ buoy version
 
 See [ROADMAP.md](ROADMAP.md) for what's next (webhook/Slack/Telegram alerts, SSL expiry, root-cause alerts,
 auto-restart, multi-server mesh).
-
-## Install without Docker (Debian / Ubuntu)
-
-```bash
-wget https://github.com/Sabermotamedi/Buoy/releases/latest/download/buoy_amd64.deb   # or buoy_arm64.deb
-sudo apt install ./buoy_amd64.deb
-sudo buoy ui
-```
-
-Buoy runs as a systemd service; the config is `/etc/buoy/buoy.json`. For `sudo apt install buoy` with updates
-through apt, add the apt repository: see the
-[User Guide](https://github.com/Sabermotamedi/Buoy/blob/main/docs/GUIDE.md#15-run-without-docker).
 
 ## Build from source
 
