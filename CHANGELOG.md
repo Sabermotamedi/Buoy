@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.3.2] — 2026-12-15
 
 - Debian / Ubuntu package: `buoy_amd64.deb` and `buoy_arm64.deb` on every release, and an apt repository
   (`sudo apt install buoy`). Installs a systemd service, config in `/etc/buoy/buoy.json`, data in `/var/lib/buoy`
