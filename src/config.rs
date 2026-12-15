@@ -228,6 +228,9 @@ pub fn time_zone() -> chrono_tz::Tz {
     APP.get().map(|a| a.1).unwrap_or(chrono_tz::UTC)
 }
 
+/// Config file installed by the .deb package.
+const SYSTEM_CONFIG: &str = "/etc/buoy/buoy.json";
+
 /// Loads `.env` (existing variables win), the config file and environment overrides, then validates.
 pub fn load() -> Result<Settings> {
     let _ = dotenvy::from_path(".env"); // optional; does not override existing variables
@@ -235,10 +238,22 @@ pub fn load() -> Result<Settings> {
     let explicit = std::env::var("BUOY_CONFIG")
         .ok()
         .filter(|p| !p.trim().is_empty());
-    let path = explicit.clone().unwrap_or_else(|| "buoy.json".into());
+    // Without BUOY_CONFIG: ./buoy.json, else the file the .deb package installs (so `buoy ui`
+    // works from any directory on a packaged install).
+    let path = explicit.clone().unwrap_or_else(|| {
+        if !Path::new("buoy.json").exists() && Path::new(SYSTEM_CONFIG).exists() {
+            SYSTEM_CONFIG.into()
+        } else {
+            "buoy.json".into()
+        }
+    });
     let mut root: Value = match std::fs::read_to_string(&path) {
         Ok(text) => {
             serde_json::from_str(&text).with_context(|| format!("{path} is not valid JSON"))?
+        }
+        // The packaged config holds the SMTP password, so only root can read it.
+        Err(e) if path == SYSTEM_CONFIG => {
+            bail!("cannot read config file {path}: {e} (run buoy with sudo)")
         }
         // A missing file is fine (env-only config), unless BUOY_CONFIG points at a file that is not a default.
         Err(_) if explicit.is_none() || path == "/config/buoy.json" => {

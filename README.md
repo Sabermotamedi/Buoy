@@ -222,10 +222,23 @@ buoy version
 See [ROADMAP.md](ROADMAP.md) for what's next (webhook/Slack/Telegram alerts, SSL expiry, root-cause alerts,
 auto-restart, multi-server mesh).
 
+## Install without Docker (Debian / Ubuntu)
+
+```bash
+wget https://github.com/Sabermotamedi/Buoy/releases/latest/download/buoy_amd64.deb   # or buoy_arm64.deb
+sudo apt install ./buoy_amd64.deb
+sudo buoy ui
+```
+
+Buoy runs as a systemd service; the config is `/etc/buoy/buoy.json`. For `sudo apt install buoy` with updates
+through apt, add the apt repository: see the
+[User Guide](https://github.com/Sabermotamedi/Buoy/blob/main/docs/GUIDE.md#15-run-without-docker).
+
 ## Build from source
 
 ```bash
 cargo build --release          # target/release/buoy
+cargo deb                      # target/debian/buoy_*.deb (needs cargo-deb)
 docker build -t buoy .
 ```
 

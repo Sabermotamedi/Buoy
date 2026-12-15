@@ -1,0 +1,15 @@
+[Unit]
+Description=Buoy - website checks, alerts, server and container monitoring
+Documentation=https://github.com/Sabermotamedi/Buoy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/buoy
+WorkingDirectory=/var/lib/buoy
+StateDirectory=buoy
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- Debian / Ubuntu package: `buoy_amd64.deb` and `buoy_arm64.deb` on every release, and an apt repository
+  (`sudo apt install buoy`). Installs a systemd service, config in `/etc/buoy/buoy.json`, data in `/var/lib/buoy`
+- Without `BUOY_CONFIG` and without `./buoy.json`, Buoy reads `/etc/buoy/buoy.json` when it exists
+
 ## [0.3.1] — 2026-12-14
 
 - Discovered sites whose `/` answers 404 (an API without a page there) are also checked at `/health`; a 200

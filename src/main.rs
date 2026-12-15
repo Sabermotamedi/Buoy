@@ -33,7 +33,7 @@ commands:
   preview <dir>     write the email templates as HTML files
   version           print the version
 
-config: BUOY_CONFIG (default ./buoy.json) + environment overrides (Section__Key)";
+config: BUOY_CONFIG (default ./buoy.json, then /etc/buoy/buoy.json) + environment overrides (Section__Key)";
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();

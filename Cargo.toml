@@ -33,3 +33,19 @@ lto = true
 codegen-units = 1
 strip = true
 panic = "abort"
+
+# .deb package: `cargo deb` (see docs/GUIDE.md, "Run without Docker").
+[package.metadata.deb]
+maintainer = "Saber Motamedi <sabermotamed@gmail.com>"
+section = "admin"
+priority = "optional"
+depends = ""
+extended-description = "One small binary that checks your websites, emails you when one goes down or comes back, and watches the server and its Docker containers, with an htop-style terminal UI."
+assets = [
+  ["target/release/buoy", "usr/bin/", "755"],
+  ["debian/buoy.json", "etc/buoy/buoy.json", "640"],
+  ["README.md", "usr/share/doc/buoy/README.md", "644"],
+]
+conf-files = ["/etc/buoy/buoy.json"]
+maintainer-scripts = "debian/"
+systemd-units = { enable = true }

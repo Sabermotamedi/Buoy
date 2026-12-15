@@ -566,6 +566,43 @@ Still stuck? Run `docker exec buoy buoy check-config` and `docker logs buoy`, an
 
 ## 15. Run without Docker
 
+### Debian / Ubuntu package
+
+Add the Buoy apt repository once, then install:
+
+```bash
+curl -fsSL https://sabermotamedi.github.io/Buoy/key.gpg | sudo tee /usr/share/keyrings/buoy.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/buoy.gpg] https://sabermotamedi.github.io/Buoy stable main" | sudo tee /etc/apt/sources.list.d/buoy.list
+sudo apt update && sudo apt install buoy
+```
+
+Or install one file without the repository (`buoy_arm64.deb` on ARM):
+
+```bash
+wget https://github.com/Sabermotamedi/Buoy/releases/latest/download/buoy_amd64.deb
+sudo apt install ./buoy_amd64.deb
+```
+
+The package starts Buoy as a systemd service (`buoy.service`). Server monitoring and auto-discovery work
+right away; for your own URLs and email alerts edit the config and restart:
+
+```bash
+sudo nano /etc/buoy/buoy.json
+sudo systemctl restart buoy
+sudo buoy ui                     # the terminal UI, from any directory
+sudo buoy check-config           # the settings Buoy uses
+journalctl -u buoy -f            # the log
+```
+
+| What | Where |
+|---|---|
+| Config | `/etc/buoy/buoy.json` (kept on upgrade) |
+| Data | `/var/lib/buoy` |
+| Update | `sudo apt update && sudo apt upgrade` |
+| Remove | `sudo apt remove buoy` (`purge` also removes the config) |
+
+### Build from source
+
 Build the binary with Rust ([rustup.rs](https://rustup.rs)):
 
 ```bash
@@ -599,5 +636,7 @@ sudo cp examples/buoy.json /etc/buoy/      # then edit it
 sudo systemctl daemon-reload && sudo systemctl enable --now buoy
 cd /var/lib/buoy && BUOY_CONFIG=/etc/buoy/buoy.json App__DataDir=/var/lib/buoy buoy ui
 ```
+
+To build the package yourself: `cargo install cargo-deb && cargo deb` (writes `target/debian/buoy_*.deb`).
 
 Outside Docker, Buoy reads the host `/proc` and `/` directly, so no extra settings are needed for monitoring.

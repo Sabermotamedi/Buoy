@@ -1,0 +1,32 @@
+{
+  "App": {
+    "Name": "Buoy",
+    "TimeZone": "UTC",
+    "DataDir": "/var/lib/buoy"
+  },
+  "HealthCheck": {
+    "IntervalSeconds": 300,
+    "TimeoutSeconds": 15,
+    "FollowRedirects": true,
+    "Domains": [],
+    "Recipients": []
+  },
+  "EmailSender": {
+    "Host": "",
+    "Port": 587,
+    "EnableSSL": true,
+    "UserName": "",
+    "Password": "",
+    "FromEmail": "",
+    "FromName": "Buoy"
+  },
+  "Monitoring": {
+    "Enabled": true,
+    "SampleSeconds": 60,
+    "HistoryHours": 24,
+    "CpuAlertPercent": 90,
+    "MemoryAlertPercent": 90,
+    "DiskAlertPercent": 90,
+    "AlertAfterSeconds": 300
+  }
+}
