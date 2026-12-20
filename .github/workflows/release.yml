@@ -61,6 +61,7 @@ jobs:
           context: .
           platforms: ${{ matrix.platform }}
           build-args: VERSION=${{ github.ref_name }}
+          sbom: true
           outputs: type=image,"name=${{ env.HUB_IMAGE }},${{ env.GHCR_IMAGE }}",push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=buoy-${{ env.PLATFORM_PAIR }}
           cache-to: type=gha,scope=buoy-${{ env.PLATFORM_PAIR }},mode=max
