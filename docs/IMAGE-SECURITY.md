@@ -20,7 +20,7 @@ The provenance is not cryptographically signed. Docker Hub warns that it is disp
 
 **Fix:** sign the image with cosign (keyless, via GitHub OIDC) in the `merge` job after the manifest is pushed. This requires the `id-token: write` permission.
 
-### 3. No vulnerability scan
+### 3. No vulnerability scan — fixed (Trivy scan in the CI `docker` job, fails on fixable HIGH/CRITICAL)
 
 No Docker Scout (or other scanner) results are shown for the image, and CI does not scan it before publishing.
 
