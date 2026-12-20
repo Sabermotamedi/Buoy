@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.3] — 2026-12-20
+
+- UI: mouse support — click a tab to open it, click a row to select it, scroll the wheel to move the
+  selection (Domains, Containers, Usage alerts). Hold Shift to select text in the terminal
+- Docker images: SBOM attached next to the SLSA provenance, and the images on Docker Hub and GHCR are signed
+  with cosign (keyless, GitHub OIDC)
+- CI: the Docker image is scanned with Trivy; fixable HIGH / CRITICAL vulnerabilities fail the build
+
 ## [0.3.2] — 2026-12-15
 
 - Debian / Ubuntu package: `buoy_amd64.deb` and `buoy_arm64.deb` on every release, and an apt repository
