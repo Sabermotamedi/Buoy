@@ -14,7 +14,7 @@ The image has no software bill of materials, so consumers cannot see which packa
 
 **Fix:** add `sbom: true` to the "Build and push by digest" step in `release.yml`.
 
-### 2. Image and attestations are not signed
+### 2. Image and attestations are not signed — fixed (keyless cosign signing in the `merge` job, applies from the next release tag)
 
 The provenance is not cryptographically signed. Docker Hub warns that it is displayed as-is and unverified, so its authenticity cannot be confirmed.
 

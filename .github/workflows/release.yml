@@ -86,6 +86,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write   # keyless cosign signing via GitHub OIDC
     env:
       HUB_IMAGE: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/buoy
     steps:
@@ -132,6 +133,18 @@ jobs:
 
       - name: Inspect
         run: docker buildx imagetools inspect "$HUB_IMAGE:${{ steps.meta.outputs.version }}"
+
+      - uses: sigstore/cosign-installer@v3
+
+      # Keyless signature on the multi-arch index (by digest) in both registries.
+      - name: Sign images
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          for image in "$HUB_IMAGE" "$GHCR_IMAGE"; do
+            digest=$(docker buildx imagetools inspect "$image:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+            cosign sign --yes "$image@$digest"
+          done
 
   docs:
     name: Docker Hub description
