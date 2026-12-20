@@ -39,6 +39,17 @@ pub fn draw(f: &mut Frame, app: &App) {
         Paragraph::new(brand_text.bold().fg(Color::Black).bg(ACCENT)),
         brand,
     );
+    {
+        let mut hit = app.hit.borrow_mut();
+        hit.table = None;
+        hit.tabs.clear();
+        let mut x = tabs_area.x;
+        for t in &titles {
+            let w = (t.width() as u16).min(tabs_area.right().saturating_sub(x));
+            hit.tabs.push(Rect::new(x, tabs_area.y, w, 1));
+            x = x.saturating_add(w + 1); // + the "│" divider
+        }
+    }
     f.render_widget(
         Tabs::new(titles)
             .select(app.tab)
@@ -259,6 +270,7 @@ fn domains(f: &mut Frame, area: Rect, app: &App) {
     let mut state = TableState::default()
         .with_selected(Some(app.domain_sel.min(all_rows.len().saturating_sub(1))));
     f.render_stateful_widget(table, table_area, &mut state);
+    set_table_hit(app, table_area, &state);
 
     let email_on = app.settings.email_enabled();
     let events: Vec<Row> = report
@@ -722,6 +734,7 @@ fn containers(f: &mut Frame, area: Rect, app: &App) {
     let mut state = TableState::default()
         .with_selected(Some(app.container_sel.min(sorted.len().saturating_sub(1))));
     f.render_stateful_widget(table, table_area, &mut state);
+    set_table_hit(app, table_area, &state);
 
     let [mem_area, cpu_area] =
         Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)])
@@ -1337,6 +1350,7 @@ fn alerts(f: &mut Frame, area: Rect, app: &App) {
     .block(Block::bordered().title(format!(" Usage alert limits — {to} ")));
     let mut state = TableState::default().with_selected(Some(app.alert_sel));
     f.render_stateful_widget(table, limits_area, &mut state);
+    set_table_hit(app, limits_area, &state);
 
     let email_on = app.settings.email_enabled();
     let events = &app.usage_history.events;
@@ -1388,6 +1402,12 @@ fn alerts(f: &mut Frame, area: Rect, app: &App) {
 }
 
 // ───────────────────────────── helpers ─────────────────────────────
+
+/// Remember where a bordered, selectable table was drawn, for mouse clicks.
+fn set_table_hit(app: &App, area: Rect, state: &TableState) {
+    let inner = Block::bordered().inner(area);
+    app.hit.borrow_mut().table = Some((inner, state.offset()));
+}
 
 fn header(cols: &[&str]) -> Row<'static> {
     Row::new(

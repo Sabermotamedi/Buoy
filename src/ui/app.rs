@@ -11,7 +11,9 @@ use crate::metrics::{MetricsHistory, MetricsStore};
 use crate::report::{DomainStatus, Report, ReportStore};
 use crate::templates;
 use crate::usage_alert::{AlertSettings, AlertSettingsStore, UsageHistory, UsageHistoryStore};
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use ratatui::layout::{Position, Rect};
+use std::cell::RefCell;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
@@ -44,6 +46,16 @@ pub enum Msg {
     Manual(usize, CheckResult),
     EmailDone(Result<(), String>),
     Discovered(Result<String, String>),
+}
+
+/// Screen areas from the last draw, so mouse clicks can be mapped to tabs and table rows.
+#[derive(Default)]
+pub struct HitAreas {
+    /// Each tab title's area, in tab order.
+    pub tabs: Vec<Rect>,
+    /// The selectable table on the current tab (inside its border, header row included)
+    /// and its scroll offset.
+    pub table: Option<(Rect, usize)>,
 }
 
 pub struct App {
@@ -95,6 +107,9 @@ pub struct App {
     pub alert_sel: usize,
     /// The number being typed for the selected row. None = not editing.
     pub alert_edit: Option<String>,
+
+    /// Filled in by the views on every draw.
+    pub hit: RefCell<HitAreas>,
 
     tx: UnboundedSender<Msg>,
 }
@@ -163,6 +178,7 @@ impl App {
             usage_history,
             alert_sel: 0,
             alert_edit: None,
+            hit: RefCell::default(),
             settings,
             tx,
         }
@@ -284,6 +300,44 @@ impl App {
             KeyCode::Tab | KeyCode::Right => self.tab = (self.tab + 1) % TABS.len(),
             KeyCode::BackTab | KeyCode::Left => self.tab = (self.tab + TABS.len() - 1) % TABS.len(),
             _ => self.on_tab_key(key.code),
+        }
+    }
+
+    /// Click a tab to open it, click a row to select it, scroll the wheel to move the selection.
+    pub fn on_mouse(&mut self, ev: MouseEvent) {
+        if self.email_editing || self.alert_edit.is_some() {
+            return;
+        }
+        let pos = Position::new(ev.column, ev.row);
+        match ev.kind {
+            MouseEventKind::ScrollDown => self.on_tab_key(KeyCode::Down),
+            MouseEventKind::ScrollUp => self.on_tab_key(KeyCode::Up),
+            MouseEventKind::Down(MouseButton::Left) => {
+                let hit = self.hit.borrow();
+                if let Some(tab) = hit.tabs.iter().position(|r| r.contains(pos)) {
+                    drop(hit);
+                    self.tab = tab;
+                    return;
+                }
+                // The first line of the table area is the header; rows start below it.
+                let row = hit
+                    .table
+                    .filter(|(area, _)| area.contains(pos) && pos.y > area.y)
+                    .map(|(area, offset)| offset + usize::from(pos.y - area.y - 1));
+                drop(hit);
+                if let Some(row) = row {
+                    match self.tab {
+                        0 => self.domain_sel = row.min(self.domain_rows().len().saturating_sub(1)),
+                        2 => {
+                            self.container_sel =
+                                row.min(self.sorted_containers().len().saturating_sub(1))
+                        }
+                        6 => self.alert_sel = row.min(ALERT_ROWS.len() - 1),
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
         }
     }
 
@@ -714,6 +768,56 @@ mod tests {
         assert_eq!(app.ignore_list.containers, ["web"]);
         assert_eq!(app.domain_rows()[0].ignored, Some(Reason::Container));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn mouse_clicks_tabs_and_rows_and_wheel_scrolls() {
+        use ratatui::{Terminal, backend::TestBackend};
+        let mouse = |kind, column, row| MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        };
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut app = App::new(Settings::default(), tx);
+        let mut terminal = Terminal::new(TestBackend::new(160, 40)).unwrap();
+        terminal
+            .draw(|f| super::super::views::draw(f, &app))
+            .unwrap();
+
+        // Click the "7 Usage alerts" tab title.
+        let tab7 = app.hit.borrow().tabs[6];
+        app.on_mouse(mouse(
+            MouseEventKind::Down(MouseButton::Left),
+            tab7.x + 1,
+            tab7.y,
+        ));
+        assert_eq!(app.tab, 6);
+        terminal
+            .draw(|f| super::super::views::draw(f, &app))
+            .unwrap();
+
+        // Click the third row (below the header line).
+        let (table, _) = app.hit.borrow().table.unwrap();
+        app.on_mouse(mouse(
+            MouseEventKind::Down(MouseButton::Left),
+            table.x + 2,
+            table.y + 3,
+        ));
+        assert_eq!(app.alert_sel, 2);
+        // Clicking the header changes nothing.
+        app.on_mouse(mouse(
+            MouseEventKind::Down(MouseButton::Left),
+            table.x + 2,
+            table.y,
+        ));
+        assert_eq!(app.alert_sel, 2);
+
+        app.on_mouse(mouse(MouseEventKind::ScrollDown, 0, 0));
+        assert_eq!(app.alert_sel, 3);
+        app.on_mouse(mouse(MouseEventKind::ScrollUp, 0, 0));
+        assert_eq!(app.alert_sel, 2);
     }
 
     #[test]

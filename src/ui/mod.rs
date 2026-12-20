@@ -5,7 +5,8 @@ mod views;
 
 use crate::config::Settings;
 use app::App;
-use crossterm::event::{self, Event, KeyEventKind};
+use crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyEventKind};
+use crossterm::execute;
 use std::time::Duration;
 
 pub async fn run(settings: Settings) -> anyhow::Result<()> {
@@ -15,21 +16,24 @@ pub async fn run(settings: Settings) -> anyhow::Result<()> {
 
     // ratatui::init enables raw mode + alternate screen and installs a panic hook that restores the terminal.
     let mut terminal = ratatui::init();
+    execute!(std::io::stdout(), EnableMouseCapture)?;
     let result = (|| -> anyhow::Result<()> {
         while !app.quit {
             app::drain(&mut app, &mut rx);
             app.reload_files();
             terminal.draw(|f| views::draw(f, &app))?;
             // Wait for input briefly; background data arrives via the channel meanwhile.
-            if tokio::task::block_in_place(|| event::poll(Duration::from_millis(250)))?
-                && let Event::Key(key) = event::read()?
-                && key.kind == KeyEventKind::Press
-            {
-                app.on_key(key);
+            if tokio::task::block_in_place(|| event::poll(Duration::from_millis(250)))? {
+                match event::read()? {
+                    Event::Key(key) if key.kind == KeyEventKind::Press => app.on_key(key),
+                    Event::Mouse(mouse) => app.on_mouse(mouse),
+                    _ => {}
+                }
             }
         }
         Ok(())
     })();
+    let _ = execute!(std::io::stdout(), DisableMouseCapture);
     ratatui::restore();
     result
 }
