@@ -1,17 +1,17 @@
 Package: buoy
-Version: 0.3.2-1
+Version: 0.3.3-1
 Architecture: amd64
 Homepage: https://github.com/Sabermotamedi/Buoy
 Maintainer: Saber Motamedi <sabermotamed@gmail.com>
-Installed-Size: 6197
+Installed-Size: 6201
 Depends: 
 Priority: optional
 Section: admin
-Filename: pool/main/b/buoy/buoy_0.3.2-1_amd64.deb
-Size: 1792864
-SHA256: 7b62c6187e0bdbec4b8352bdd65407e5abb99d91fada6fcad91fb21b9eae1cde
-SHA1: 834a76f9d37c4954a7f08ab18472997419e717c7
-MD5sum: 4a5ee22c1676ba11c37c6949ab8c41f4
+Filename: pool/main/b/buoy/buoy_0.3.3-1_amd64.deb
+Size: 1795164
+SHA256: b40aa495b74144dbe74725d50b50a60c6cf311937376537ad71d42db6cd49a2c
+SHA1: 9bcbe7ae53c0f6ac13826d64cb45f183afcadd97
+MD5sum: 2043b542218339715eb56733562765c9
 Description: A tiny beacon for your servers: website checks, alerts, server and container
  monitoring with a terminal UI
  One small binary that checks your websites, emails you when one goes down or
