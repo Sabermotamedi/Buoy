@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.3.6] — 2026-12-31
 
 - `App.ServerIp`: set the server's IP address shown in emails yourself; empty = detected automatically
 
