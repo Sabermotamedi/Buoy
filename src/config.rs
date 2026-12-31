@@ -330,6 +330,7 @@ pub fn load() -> Result<Settings> {
         )
     })?;
     let _ = APP.set((settings.app.name.clone(), tz));
+    crate::host::init(&settings.monitoring);
     Ok(settings)
 }
 

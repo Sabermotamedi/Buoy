@@ -4,6 +4,7 @@ use crate::config::MonitoringOptions;
 use chrono::{DateTime, Utc};
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone)]
@@ -39,11 +40,7 @@ fn pct(used: u64, total: u64) -> f64 {
 impl HostSnapshot {
     /// Hostname with the server's addresses, e.g. `web-1 (203.0.113.5)`: tells servers apart in emails.
     pub fn server_label(&self) -> String {
-        if self.ips.is_empty() {
-            self.hostname.clone()
-        } else {
-            format!("{} ({})", self.hostname, self.ips.join(", "))
-        }
+        label(&self.hostname, &self.ips)
     }
     pub fn mem_percent(&self) -> f64 {
         pct(self.mem_used, self.mem_total)
@@ -54,6 +51,28 @@ impl HostSnapshot {
     pub fn disk_percent(&self) -> f64 {
         pct(self.disk_used, self.disk_total)
     }
+}
+
+fn label(hostname: &str, ips: &[String]) -> String {
+    if ips.is_empty() {
+        hostname.to_string()
+    } else {
+        format!("{hostname} ({})", ips.join(", "))
+    }
+}
+
+static PATHS: OnceLock<MonitoringOptions> = OnceLock::new();
+
+/// Remember where the host's /proc and / are, for `server_label`.
+pub fn init(opt: &MonitoringOptions) {
+    let _ = PATHS.set(opt.clone());
+}
+
+/// This server's hostname and addresses, e.g. `web-1 (203.0.113.5)`; shown in every email.
+pub fn server_label() -> String {
+    let default = MonitoringOptions::default();
+    let reader = HostMetricsReader::new(PATHS.get().unwrap_or(&default));
+    label(&reader.hostname(), &reader.read_ips())
 }
 
 pub struct HostMetricsReader {

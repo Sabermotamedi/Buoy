@@ -307,6 +307,8 @@ fn card(r: &CheckResult, color: &str, soft: &str, badge: &str) -> String {
 fn layout(rows: &str) -> String {
     let now = local_time(Utc::now());
     let name = esc(crate::config::app_name());
+    let server = crate::host::server_label();
+    let server = esc(&server);
     format!(
         r#"<!DOCTYPE html>
 <html><body style="margin:0;padding:0;background:#f3f4f6">
@@ -315,7 +317,7 @@ fn layout(rows: &str) -> String {
     <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.08)">
       {rows}
       <tr><td style="padding:16px 32px;border-top:1px solid #e5e7eb;background:#f9fafb;{FONT}font-size:12px;color:#9ca3af;text-align:center">
-        {name} · {now}
+        {name} · {server} · {now}
       </td></tr>
     </table>
   </td></tr>

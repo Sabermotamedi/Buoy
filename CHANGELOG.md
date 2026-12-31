@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Every email (outage, recovery, usage and test) shows the server's hostname and IP address in the footer
+
 ## [0.3.4] — 2026-12-31
 
 - Usage alert emails name the server by hostname and IP address, e.g. `web-1 (203.0.113.5)`, so servers
