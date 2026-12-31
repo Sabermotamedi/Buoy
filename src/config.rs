@@ -28,6 +28,9 @@ pub struct AppOptions {
     pub time_zone: String,
     /// Directory for report.json and metrics.json.
     pub data_dir: String,
+    /// This server's IP address as shown in emails. Empty = detected automatically.
+    #[serde(deserialize_with = "lenient_string")]
+    pub server_ip: String,
 }
 
 impl Default for AppOptions {
@@ -36,6 +39,7 @@ impl Default for AppOptions {
             name: "Buoy".into(),
             time_zone: "UTC".into(),
             data_dir: "data".into(),
+            server_ip: String::new(),
         }
     }
 }
@@ -330,7 +334,7 @@ pub fn load() -> Result<Settings> {
         )
     })?;
     let _ = APP.set((settings.app.name.clone(), tz));
-    crate::host::init(&settings.monitoring);
+    crate::host::init(&settings.monitoring, &settings.app.server_ip);
     Ok(settings)
 }
 
@@ -359,6 +363,12 @@ pub fn validate(s: &Settings) -> Result<()> {
     if !health_path.is_empty() && !health_path.starts_with('/') {
         errors.push(format!(
             "HealthCheck.DiscoveredHealthPath '{health_path}' must start with / (or be empty to turn it off)"
+        ));
+    }
+    let server_ip = s.app.server_ip.trim();
+    if !server_ip.is_empty() && server_ip.parse::<std::net::IpAddr>().is_err() {
+        errors.push(format!(
+            "App.ServerIp '{server_ip}' is not an IP address (or leave it empty to detect it)"
         ));
     }
     if s.health_check.timeout_seconds == 0 {
@@ -525,6 +535,12 @@ mod tests {
         assert!(err.contains("DiscoveredHealthPath 'healthz' must start with /"));
         s.health_check.discovered_health_path = String::new();
         assert!(validate(&s).is_ok());
+
+        s.app.server_ip = "203.0.113.5".into();
+        assert!(validate(&s).is_ok());
+        s.app.server_ip = "my-server".into();
+        let err = validate(&s).unwrap_err().to_string();
+        assert!(err.contains("App.ServerIp 'my-server' is not an IP address"));
     }
 
     #[test]

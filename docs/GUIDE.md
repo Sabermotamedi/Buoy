@@ -460,6 +460,7 @@ services:
 | `App.Name` | `Buoy` | Name in the UI and emails |
 | `App.TimeZone` | `UTC` | [IANA time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) for times in emails and the UI |
 | `App.DataDir` | `/data` in Docker | Folder for `report.json` and `metrics.json` |
+| `App.ServerIp` | detected | This server's IP address as shown in emails. Empty = detected automatically (behind NAT that is the private address; set the public one here) |
 | `HealthCheck.Domains[]` | – | URLs to check: `Url`, `Container`, `ExpectedStatus` |
 | `HealthCheck.IntervalSeconds` | `300` | Time between checks |
 | `HealthCheck.TimeoutSeconds` | `15` | Max wait per URL |

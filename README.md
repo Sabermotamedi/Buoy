@@ -183,6 +183,7 @@ Check what Buoy actually uses (secrets masked): `docker exec buoy buoy check-con
 | `App.Name` | `Buoy` | Name in the UI, emails and User-Agent |
 | `App.TimeZone` | `UTC` | IANA time zone for emails and the UI, e.g. `Europe/Berlin` |
 | `App.DataDir` | `data` (Docker: `/data`) | Where `report.json` and `metrics.json` are kept |
+| `App.ServerIp` | detected | This server's IP address as shown in emails; empty = detected automatically |
 | `HealthCheck.Domains[]` | – | `{ "Url", "Container", "ExpectedStatus" (200) }` |
 | `HealthCheck.IntervalSeconds` | `300` | Time between checks |
 | `HealthCheck.TimeoutSeconds` | `15` | Timeout per check |

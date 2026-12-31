@@ -62,10 +62,13 @@ fn label(hostname: &str, ips: &[String]) -> String {
 }
 
 static PATHS: OnceLock<MonitoringOptions> = OnceLock::new();
+static SERVER_IP: OnceLock<String> = OnceLock::new();
 
-/// Remember where the host's /proc and / are, for `server_label`.
-pub fn init(opt: &MonitoringOptions) {
+/// Remember where the host's /proc and / are, for `server_label`, and the address set in
+/// `App.ServerIp` (it replaces the detected ones).
+pub fn init(opt: &MonitoringOptions, server_ip: &str) {
     let _ = PATHS.set(opt.clone());
+    let _ = SERVER_IP.set(server_ip.trim().to_string());
 }
 
 /// This server's hostname and addresses, e.g. `web-1 (203.0.113.5)`; shown in every email.
@@ -249,6 +252,9 @@ impl HostMetricsReader {
 
     /// Host addresses; like `read_net`, /proc/1/net is the host namespace when the host's /proc is mounted.
     fn read_ips(&self) -> Vec<String> {
+        if let Some(ip) = SERVER_IP.get().filter(|ip| !ip.is_empty()) {
+            return vec![ip.clone()];
+        }
         let dir = if self.path("1/net/fib_trie").exists() {
             "1/net"
         } else {
