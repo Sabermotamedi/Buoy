@@ -235,7 +235,9 @@ impl HostMetricsReader {
         } else {
             "net"
         };
-        let trie = self.read_text(&format!("{dir}/fib_trie")).unwrap_or_default();
+        let trie = self
+            .read_text(&format!("{dir}/fib_trie"))
+            .unwrap_or_default();
         let route = self.read_text(&format!("{dir}/route")).unwrap_or_default();
         local_ips(&trie, &route)
     }
@@ -332,7 +334,8 @@ Local:
         |-- 203.0.113.5
            /32 host LOCAL
 ";
-        let route = "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT
+        let route =
+            "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT
 eth0\t00000000\t017100CB\t0003\t0\t0\t0\t00000000\t0\t0\t0
 eth0\t007100CB\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0
 docker0\t000011AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0
