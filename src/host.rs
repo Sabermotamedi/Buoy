@@ -2,6 +2,7 @@
 
 use crate::config::MonitoringOptions;
 use chrono::{DateTime, Utc};
+use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -9,6 +10,8 @@ use std::time::{Duration, Instant};
 pub struct HostSnapshot {
     pub time: DateTime<Utc>,
     pub hostname: String,
+    /// The server's own IPv4 addresses (no loopback, no Docker networks).
+    pub ips: Vec<String>,
     pub cores: usize,
     pub cpu_percent: f64,
     pub mem_total: u64,
@@ -34,6 +37,14 @@ fn pct(used: u64, total: u64) -> f64 {
 }
 
 impl HostSnapshot {
+    /// Hostname with the server's addresses, e.g. `web-1 (203.0.113.5)`: tells servers apart in emails.
+    pub fn server_label(&self) -> String {
+        if self.ips.is_empty() {
+            self.hostname.clone()
+        } else {
+            format!("{} ({})", self.hostname, self.ips.join(", "))
+        }
+    }
     pub fn mem_percent(&self) -> f64 {
         pct(self.mem_used, self.mem_total)
     }
@@ -115,6 +126,7 @@ impl HostMetricsReader {
         Ok(HostSnapshot {
             time: Utc::now(),
             hostname: self.hostname(),
+            ips: self.read_ips(),
             cores: self.count_cores(),
             cpu_percent: (cpu * 10.0).round() / 10.0,
             mem_total,
@@ -216,6 +228,18 @@ impl HostMetricsReader {
         (rx, tx, Instant::now())
     }
 
+    /// Host addresses; like `read_net`, /proc/1/net is the host namespace when the host's /proc is mounted.
+    fn read_ips(&self) -> Vec<String> {
+        let dir = if self.path("1/net/fib_trie").exists() {
+            "1/net"
+        } else {
+            "net"
+        };
+        let trie = self.read_text(&format!("{dir}/fib_trie")).unwrap_or_default();
+        let route = self.read_text(&format!("{dir}/route")).unwrap_or_default();
+        local_ips(&trie, &route)
+    }
+
     fn read_disk(&self) -> (u64, u64) {
         match nix::sys::statvfs::statvfs(&self.root_path) {
             Ok(s) => {
@@ -239,5 +263,81 @@ impl HostMetricsReader {
                     .map(|s| s.trim().to_string())
             })
             .unwrap_or_else(|| "host".into())
+    }
+}
+
+fn is_container_iface(iface: &str) -> bool {
+    iface.starts_with("veth") || iface.starts_with("docker") || iface.starts_with("br-")
+}
+
+/// Local IPv4 addresses from `/proc/net/fib_trie`, without loopback and without the addresses of
+/// Docker networks (subnets of `docker*` / `br-*` / `veth*` interfaces in `/proc/net/route`).
+fn local_ips(fib_trie: &str, route: &str) -> Vec<String> {
+    // /proc/net/route prints addresses as little-endian hex.
+    let hex = |s: &str| u32::from_str_radix(s, 16).ok().map(u32::swap_bytes);
+    let container_nets: Vec<(u32, u32)> = route
+        .lines()
+        .skip(1)
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            if f.len() < 8 || !is_container_iface(f[0]) {
+                return None;
+            }
+            Some((hex(f[1])?, hex(f[7])?))
+        })
+        .collect();
+
+    let mut ips: Vec<Ipv4Addr> = vec![];
+    let mut last: Option<Ipv4Addr> = None;
+    for line in fib_trie.lines() {
+        let line = line.trim();
+        if let Some(addr) = line.strip_prefix("|-- ") {
+            last = addr.parse().ok();
+        } else if line.starts_with("/32 host LOCAL")
+            && let Some(ip) = last
+        {
+            let n = u32::from(ip);
+            let container = container_nets
+                .iter()
+                .any(|(net, mask)| *mask != 0 && n & mask == *net);
+            if !ip.is_loopback() && !container && !ips.contains(&ip) {
+                ips.push(ip);
+            }
+        }
+    }
+    ips.iter().map(Ipv4Addr::to_string).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_ips_skip_loopback_and_docker_networks() {
+        let trie = "Main:
+  +-- 0.0.0.0/0 3 0 4
+     |-- 0.0.0.0
+        /0 universe UNICAST
+           |-- 127.0.0.1
+              /32 host LOCAL
+           |-- 172.17.0.0
+              /16 link UNICAST
+           |-- 172.17.0.1
+              /32 host LOCAL
+        |-- 203.0.113.0
+           /24 link UNICAST
+        |-- 203.0.113.5
+           /32 host LOCAL
+Local:
+        |-- 203.0.113.5
+           /32 host LOCAL
+";
+        let route = "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT
+eth0\t00000000\t017100CB\t0003\t0\t0\t0\t00000000\t0\t0\t0
+eth0\t007100CB\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0
+docker0\t000011AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0
+";
+        assert_eq!(local_ips(trie, route), vec!["203.0.113.5"]);
+        assert!(local_ips("", "").is_empty());
     }
 }

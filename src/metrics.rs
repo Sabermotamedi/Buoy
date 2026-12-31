@@ -193,9 +193,10 @@ pub async fn run_sampler(settings: Settings) {
                 if changes.is_empty() {
                     retrying = false;
                 } else {
-                    let subject = templates::usage_alert_subject(&changes, &h.hostname);
+                    let server = h.server_label();
+                    let subject = templates::usage_alert_subject(&changes, &server);
                     let sent = if email_enabled {
-                        let html = templates::usage_alert(&changes, &h.hostname);
+                        let html = templates::usage_alert(&changes, &server);
                         match email.send(recipients, &subject, &html).await {
                             Ok(()) => true,
                             Err(e) => {

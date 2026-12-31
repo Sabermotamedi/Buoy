@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- Usage alert emails name the server by hostname and IP address, e.g. `web-1 (203.0.113.5)`, so servers
+  with the same hostname can be told apart
+
 ## [0.3.3] — 2026-12-20
 
 - UI: mouse support — click a tab to open it, click a row to select it, scroll the wheel to move the
