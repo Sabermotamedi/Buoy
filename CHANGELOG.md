@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.3.5] — 2026-12-31
 
 - Every email (outage, recovery, usage and test) shows the server's hostname and IP address in the footer
 
